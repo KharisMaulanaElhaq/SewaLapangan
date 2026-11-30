@@ -253,7 +253,13 @@
 <script>
     function apiExplorer() {
         return {
-            bearerToken: '',
+            bearerToken: '{{ $demo["penyewa_token"] ?? "" }}',
+            roleTokens: {
+                Penyewa: '{{ $demo["penyewa_token"] ?? "" }}',
+                Sanctum: '{{ $demo["penyewa_token"] ?? "" }}',
+                Pengelola: '{{ $demo["pengelola_token"] ?? "" }}',
+                Admin: '{{ $demo["admin_token"] ?? "" }}'
+            },
             activeIdx: 0,
             isLoading: false,
             responseStatus: null,
@@ -285,7 +291,7 @@
                     auth: null,
                     description: 'Otentikasi pengguna (penyewa, pengelola, admin) menggunakan kredensial email & password, mengembalikan Token Sanctum.',
                     body: JSON.stringify({
-                        email: "arif.penyewa@gmail.com",
+                        email: "{{ $demo['penyewa_email'] ?? 'arif.penyewa@gmail.com' }}",
                         password: "password123"
                     }, null, 2)
                 },
@@ -295,11 +301,11 @@
                     method: 'POST',
                     endpoint: '{{ url("/api/v1/auth/register") }}',
                     auth: null,
-                    description: 'Mendaftar akun penyewa atau pengelola. Pengelola baru otomatis berstatus pending sampai diverifikasi oleh admin (FR-01 & FR-03).',
+                    description: 'Mendaftar akun penyewa atau pengelola baru (menggunakan email & nomor telepon unik yang belum terdaftar di sistem).',
                     body: JSON.stringify({
-                        name: "Pelanggan Demo",
-                        email: "pelanggan.demo" + Math.floor(Math.random() * 1000) + "@gmail.com",
-                        phone: "08123456789",
+                        name: "Dimas Saputra",
+                        email: "{{ $demo['unique_register_email'] ?? 'dimas.saputra@sportvenue.com' }}",
+                        phone: "{{ $demo['unique_register_phone'] ?? '081298765432' }}",
                         password: "password123",
                         password_confirmation: "password123",
                         role: "penyewa"
@@ -390,12 +396,12 @@
                     method: 'POST',
                     endpoint: '{{ url("/api/v1/bookings") }}',
                     auth: 'Penyewa',
-                    description: 'Membuat booking satu/lebih slot berurutan dengan multi-layer concurrency protection: Cache::lock, row lock (lockForUpdate), dan DB unique constraint.',
+                    description: 'Membuat booking satu/lebih slot berurutan yang belum terisi di database dengan multi-layer concurrency protection: Cache::lock, row lock (lockForUpdate), dan DB unique constraint.',
                     body: JSON.stringify({
-                        court_id: 1,
+                        court_id: {{ (int) ($demo['court_id'] ?? 1) }},
                         slots: [
-                            "{{ gmdate('Y-m-d\TH:00:00\Z', strtotime('+2 days 10:00')) }}",
-                            "{{ gmdate('Y-m-d\TH:00:00\Z', strtotime('+2 days 11:00')) }}"
+                            "{{ $demo['available_slot_1'] ?? gmdate('Y-m-d\TH:00:00\Z', strtotime('+5 days 07:00')) }}",
+                            "{{ $demo['available_slot_2'] ?? gmdate('Y-m-d\TH:00:00\Z', strtotime('+5 days 08:00')) }}"
                         ],
                         notes: "Pertandingan persahabatan futsal"
                     }, null, 2)
@@ -404,7 +410,7 @@
                     title: 'Generate Snap Token / Bayar DP Midtrans (FR-17)',
                     category: 'booking',
                     method: 'POST',
-                    endpoint: '{{ url("/api/v1/bookings/1/pay") }}',
+                    endpoint: '{{ url("/api/v1/bookings/" . ($demo["booking_id"] ?? 1) . "/pay") }}',
                     auth: 'Penyewa',
                     description: 'Membuat transaksi Midtrans Snap sandbox dan mengembalikan snap_token serta redirect_url.',
                     body: ''
@@ -413,7 +419,7 @@
                     title: 'Batalkan Booking (FR-15: Snapshot Refund)',
                     category: 'booking',
                     method: 'POST',
-                    endpoint: '{{ url("/api/v1/bookings/1/cancel") }}',
+                    endpoint: '{{ url("/api/v1/bookings/" . ($demo["booking_id"] ?? 1) . "/cancel") }}',
                     auth: 'Penyewa',
                     description: 'Membatalkan booking dengan perhitungan snapshot kebijakan venue (refund DP jika > cancel_free_hours).',
                     body: JSON.stringify({
@@ -437,31 +443,32 @@
                     method: 'POST',
                     endpoint: '{{ url("/api/v1/manage/venues") }}',
                     auth: 'Pengelola',
-                    description: 'Mendaftarkan venue baru beserta nomor kontak, persentase DP, dan aturan pembatalan.',
+                    description: 'Mendaftarkan venue baru (nama & slug unik yang belum terdaftar di sistem) beserta aturan persentase DP dan pembatalan.',
                     body: JSON.stringify({
-                        name: "Champion Arena Sport Hub",
+                        name: "{{ $demo['unique_venue_name'] ?? 'Emerald Sport Center Kemang' }}",
                         city: "Jakarta Selatan",
-                        address: "Jl. TB Simatupang No. 88",
+                        address: "Jl. Kemang Raya No. 45, Bangka",
                         phone: "081234567890",
                         dp_percent: 30,
                         cancel_free_hours: 24,
                         cancel_refund_percent: 100,
-                        description: "Arena olahraga terlengkap dengan lantai vinyl dan karpet BWF"
+                        description: "Arena olahraga terlengkap dengan lantai vinyl dan karpet BWF",
+                        image_url: "/storage/venues/venue-champions.jpg"
                     }, null, 2)
                 },
                 {
                     title: 'Kelola: Update Data Venue (FR-04)',
                     category: 'manage',
                     method: 'PUT',
-                    endpoint: '{{ url("/api/v1/manage/venues/1") }}',
+                    endpoint: '{{ url("/api/v1/manage/venues/" . ($demo["venue_id"] ?? 1)) }}',
                     auth: 'Pengelola',
                     description: 'Memperbarui profil venue, persentase DP, atau batas waktu refund pembatalan.',
                     body: JSON.stringify({
-                        name: "Champions Sport Arena Jakarta (Updated)",
+                        name: "Champions Sport Arena Jakarta",
                         city: "Jakarta Selatan",
                         address: "Jl. TB Simatupang No. 88, Cilandak",
                         phone: "021-7890123",
-                        dp_percent: 35,
+                        dp_percent: 30,
                         cancel_free_hours: 24,
                         cancel_refund_percent: 100
                     }, null, 2)
@@ -472,22 +479,20 @@
                     method: 'POST',
                     endpoint: '{{ url("/api/v1/manage/courts") }}',
                     auth: 'Pengelola',
-                    description: 'Menambahkan unit lapangan baru ke venue beserta jam operasional dan harga default.',
+                    description: 'Menambahkan unit lapangan baru (nama unik yang belum ada di sistem) ke venue beserta jam operasional dan harga default.',
                     body: JSON.stringify({
-                        venue_id: 1,
-                        name: "Lapangan Badminton Karpet 3",
-                        sport_type: "badminton",
-                        is_active: true,
-                        open_time: "08:00",
-                        close_time: "23:00",
-                        price: 75000
+                        venue_id: {{ (int) ($demo['venue_id'] ?? 1) }},
+                        name: "{{ $demo['unique_court_name'] ?? 'Lapangan Futsal Interlock VIP' }}",
+                        sport_type: "futsal",
+                        image_url: "/storage/courts/futsal-pro.jpg",
+                        is_active: true
                     }, null, 2)
                 },
                 {
                     title: 'Kelola: Update Lapangan & Status Aktif (FR-05)',
                     category: 'manage',
                     method: 'PUT',
-                    endpoint: '{{ url("/api/v1/manage/courts/1") }}',
+                    endpoint: '{{ url("/api/v1/manage/courts/" . ($demo["court_id"] ?? 1)) }}',
                     auth: 'Pengelola',
                     description: 'Mengubah nama lapangan, cabang olahraga, atau mengaktifkan/menonaktifkan lapangan.',
                     body: JSON.stringify({
@@ -504,11 +509,11 @@
                     auth: 'Pengelola',
                     description: 'Menetapkan harga khusus weekday, weekend, atau jam sibuk (prime time).',
                     body: JSON.stringify({
-                        court_id: 1,
+                        court_id: {{ (int) ($demo['court_id'] ?? 1) }},
                         day_type: "weekend",
                         start_time: "17:00",
                         end_time: "23:00",
-                        price: 180000
+                        price: 195000
                     }, null, 2)
                 },
                 {
@@ -517,11 +522,11 @@
                     method: 'POST',
                     endpoint: '{{ url("/api/v1/manage/blocks") }}',
                     auth: 'Pengelola',
-                    description: 'Memblokir rentang jam lapangan untuk perbaikan atau event internal agar tidak dapat dipesan pengguna.',
+                    description: 'Memblokir rentang jam lapangan yang belum memiliki booking aktif untuk perbaikan atau event internal.',
                     body: JSON.stringify({
-                        court_id: 1,
-                        start_at: "{{ date('Y-m-d 10:00:00', strtotime('+1 day')) }}",
-                        end_at: "{{ date('Y-m-d 14:00:00', strtotime('+1 day')) }}",
+                        court_id: {{ (int) ($demo['court_id'] ?? 1) }},
+                        start_at: "{{ $demo['block_start_at'] ?? date('Y-m-d 10:00:00', strtotime('+14 days')) }}",
+                        end_at: "{{ $demo['block_end_at'] ?? date('Y-m-d 12:00:00', strtotime('+14 days')) }}",
                         reason: "Perawatan rutin rumput sintetis"
                     }, null, 2)
                 },
@@ -540,7 +545,7 @@
                     title: 'Kelola: Hapus Blokir Jadwal Lapangan (FR-08)',
                     category: 'manage',
                     method: 'DELETE',
-                    endpoint: '{{ url("/api/v1/manage/blocks/1") }}',
+                    endpoint: '{{ url("/api/v1/manage/blocks/" . ($demo["block_id"] ?? 1)) }}',
                     auth: 'Pengelola',
                     description: 'Menghapus pemblokiran jadwal lapangan agar slot waktu kembali tersedia untuk disewa.',
                     body: ''
@@ -549,7 +554,7 @@
                     title: 'Kelola: Hapus Aturan Harga Lapangan (FR-06)',
                     category: 'manage',
                     method: 'DELETE',
-                    endpoint: '{{ url("/api/v1/manage/prices/1") }}',
+                    endpoint: '{{ url("/api/v1/manage/prices/" . ($demo["price_id"] ?? 1)) }}',
                     auth: 'Pengelola',
                     description: 'Menghapus ketentuan aturan harga khusus (misal promo jam khusus yang sudah tidak berlaku).',
                     body: ''
@@ -558,7 +563,7 @@
                     title: 'Kelola: Hapus Unit Lapangan (FR-05)',
                     category: 'manage',
                     method: 'DELETE',
-                    endpoint: '{{ url("/api/v1/manage/courts/1") }}',
+                    endpoint: '{{ url("/api/v1/manage/courts/" . ($demo["court_id"] ?? 1)) }}',
                     auth: 'Pengelola',
                     description: 'Menghapus unit lapangan dari venue (hanya diperbolehkan jika tidak memiliki transaksi booking aktif).',
                     body: ''
@@ -567,7 +572,7 @@
                     title: 'Kelola: Hapus Venue Lapangan (FR-04)',
                     category: 'manage',
                     method: 'DELETE',
-                    endpoint: '{{ url("/api/v1/manage/venues/1") }}',
+                    endpoint: '{{ url("/api/v1/manage/venues/" . ($demo["venue_id"] ?? 1)) }}',
                     auth: 'Pengelola',
                     description: 'Menghapus data venue milik pengelola (dilindungi proteksi foreign key guard jika terdapat pemesanan aktif).',
                     body: ''
@@ -580,13 +585,14 @@
                     method: 'POST',
                     endpoint: '{{ url("/api/v1/payments/webhook/midtrans") }}',
                     auth: 'Signature Gateway',
-                    description: 'Endpoint callback resmi Midtrans. Memvalidasi SHA-512 signature key dan menjamin idempotensi duplikat webhook.',
+                    description: 'Endpoint callback resmi Midtrans dengan signature SHA-512 asli yang sudah dihitung otomatis dari order_id & server_key.',
                     body: JSON.stringify({
-                        order_id: "PAY-BK-SEED-DP",
+                        order_id: "{{ $demo['order_id'] ?? 'PAY-BK-SEED-DP' }}",
                         status_code: "200",
-                        gross_amount: "54000.00",
-                        signature_key: "SIMULATED_SIGNATURE",
-                        transaction_status: "settlement"
+                        gross_amount: "{{ $demo['gross_amount'] ?? '54000.00' }}",
+                        signature_key: "{{ $demo['webhook_signature'] ?? '' }}",
+                        transaction_status: "settlement",
+                        payment_type: "qris"
                     }, null, 2)
                 },
                 {
@@ -597,7 +603,7 @@
                     auth: null,
                     description: 'Endpoint pengujian sandbox instan yang menghasilkan payload webhook otentik dengan signature HMAC SHA-512 terenkripsi.',
                     body: JSON.stringify({
-                        order_id: "PAY-BK-SEED-DP",
+                        order_id: "{{ $demo['order_id'] ?? 'PAY-BK-SEED-DP' }}",
                         transaction_status: "settlement",
                         payment_type: "qris"
                     }, null, 2)
@@ -617,7 +623,7 @@
                     title: 'Admin: Verifikasi Calon Pengelola (FR-03)',
                     category: 'admin',
                     method: 'PATCH',
-                    endpoint: '{{ url("/api/v1/admin/users/3/verify") }}',
+                    endpoint: '{{ url("/api/v1/admin/users/" . ($demo["pending_user_id"] ?? 3) . "/verify") }}',
                     auth: 'Admin',
                     description: 'Admin menyetujui (status: active) atau menolak/menangguhkan (status: suspended) pendaftaran pengelola venue.',
                     body: JSON.stringify({
@@ -671,6 +677,10 @@
                 this.responseStatus = null;
                 this.responseText = '';
                 this.mobileEndpointsOpen = false;
+                const reqAuth = this.endpoints[idx]?.auth;
+                if (reqAuth && this.roleTokens[reqAuth]) {
+                    this.bearerToken = this.roleTokens[reqAuth];
+                }
             },
 
             copyCurl() {
