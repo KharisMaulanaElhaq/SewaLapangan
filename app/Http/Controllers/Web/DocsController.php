@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\ScheduleBlock;
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\Voucher;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
@@ -55,6 +56,10 @@ class DocsController extends Controller
             'gross_amount' => '54000.00',
             'server_key' => $serverKey,
             'webhook_signature' => hash('sha512', 'PAY-BK-SEED-DP'.'200'.'54000.00'.$serverKey),
+            'voucher_code' => 'HEMAT10',
+            'voucher_id' => 1,
+            'unique_voucher_code' => "PROMO{$rand}",
+            'voucher_slot_1' => gmdate('Y-m-d\T09:00:00\Z', strtotime('+6 days')),
         ];
 
         try {
@@ -199,6 +204,15 @@ class DocsController extends Controller
                 $data['webhook_signature'] = hash('sha512', $data['order_id'].'200'.$data['gross_amount'].$serverKey);
             }
 
+            $demoVoucher = Voucher::where('is_active', true)
+                ->where(fn ($q) => $q->whereNull('venue_id')->orWhere('venue_id', $data['venue_id']))
+                ->orderBy('id')
+                ->first();
+            if ($demoVoucher) {
+                $data['voucher_code'] = $demoVoucher->code;
+                $data['voucher_id'] = $demoVoucher->id;
+            }
+
             $latestPrice = CourtPrice::where('court_id', $data['court_id'])->latest('id')->first();
             if ($latestPrice) {
                 $data['price_id'] = $latestPrice->id;
@@ -320,6 +334,10 @@ class DocsController extends Controller
                 ['key' => 'GROSS_AMOUNT', 'value' => $demo['gross_amount'], 'type' => 'string'],
                 ['key' => 'MIDTRANS_SERVER_KEY', 'value' => $demo['server_key'], 'type' => 'string'],
                 ['key' => 'WEBHOOK_SIGNATURE', 'value' => $demo['webhook_signature'], 'type' => 'string'],
+                ['key' => 'VOUCHER_CODE', 'value' => $demo['voucher_code'], 'type' => 'string'],
+                ['key' => 'NEW_VOUCHER_ID', 'value' => (string) $demo['voucher_id'], 'type' => 'string'],
+                ['key' => 'UNIQUE_VOUCHER_CODE', 'value' => $demo['unique_voucher_code'], 'type' => 'string'],
+                ['key' => 'VOUCHER_SLOT_1', 'value' => $demo['voucher_slot_1'], 'type' => 'string'],
             ],
             'item' => [
                 [
@@ -1157,11 +1175,196 @@ class DocsController extends Controller
                         ],
                     ],
                 ],
+                $this->voucherAndSettlementPostmanGroup($baseUrl, $demo),
             ],
         ];
 
         return response()->json($collection, 200, [
             'Content-Disposition' => 'attachment; filename="booking-lapangan-api-v1.postman_collection.json"',
         ]);
+    }
+
+    /**
+     * Postman group for Fitur 2 (v1.2): Voucher Diskon & Pelunasan Sisa DP.
+     */
+    private function voucherAndSettlementPostmanGroup(string $baseUrl, array $demo): array
+    {
+        $json = fn (string $token) => [
+            ['key' => 'Accept', 'value' => 'application/json'],
+            ['key' => 'Content-Type', 'value' => 'application/json'],
+            ['key' => 'Authorization', 'value' => "Bearer {{{$token}}}"],
+        ];
+        $raw = fn (array $body) => [
+            'mode' => 'raw',
+            'raw' => json_encode($body, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+            'options' => ['raw' => ['language' => 'json']],
+        ];
+        $signWebhookScript = [
+            'var jsonData = pm.response.json();',
+            'if (jsonData && jsonData.order_id) {',
+            '    var grossAmount = Number(jsonData.amount).toFixed(2);',
+            '    var serverKey = pm.collectionVariables.get("MIDTRANS_SERVER_KEY") || "SB-Mid-server-demo-key-1234567890";',
+            '    pm.collectionVariables.set("ORDER_ID", jsonData.order_id);',
+            '    pm.collectionVariables.set("GROSS_AMOUNT", grossAmount);',
+            '    pm.collectionVariables.set("WEBHOOK_SIGNATURE", CryptoJS.SHA512(jsonData.order_id + "200" + grossAmount + serverKey).toString(CryptoJS.enc.Hex));',
+            '}',
+        ];
+
+        return [
+            'name' => '7. Voucher Diskon & Pelunasan Sisa DP (v1.2)',
+            'item' => [
+                [
+                    'name' => 'Validasi Kode Voucher (Simulasi Potongan)',
+                    'request' => [
+                        'method' => 'POST',
+                        'header' => $json('TOKEN'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/vouchers/validate"),
+                        'body' => $raw([
+                            'code' => '{{VOUCHER_CODE}}',
+                            'court_id' => (int) $demo['court_id'],
+                            'slots' => ['{{VOUCHER_SLOT_1}}'],
+                        ]),
+                    ],
+                ],
+                [
+                    'name' => 'Create Booking dengan Voucher (201)',
+                    'event' => [
+                        [
+                            'listen' => 'prerequest',
+                            'script' => [
+                                'exec' => [
+                                    'var d = new Date(Date.now() + (6 + Math.floor(Math.random() * 20)) * 86400000);',
+                                    'd.setUTCHours(2 + Math.floor(Math.random() * 12), 0, 0, 0);',
+                                    'pm.collectionVariables.set("VOUCHER_SLOT_1", d.toISOString().replace(".000Z", "Z"));',
+                                ],
+                                'type' => 'text/javascript',
+                            ],
+                        ],
+                        [
+                            'listen' => 'test',
+                            'script' => [
+                                'exec' => [
+                                    'var jsonData = pm.response.json();',
+                                    'if (jsonData && jsonData.data && jsonData.data.id) {',
+                                    '    pm.collectionVariables.set("BOOKING_ID", jsonData.data.id);',
+                                    '}',
+                                ],
+                                'type' => 'text/javascript',
+                            ],
+                        ],
+                    ],
+                    'request' => [
+                        'method' => 'POST',
+                        'header' => $json('TOKEN'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/bookings"),
+                        'body' => $raw([
+                            'court_id' => (int) $demo['court_id'],
+                            'slots' => ['{{VOUCHER_SLOT_1}}'],
+                            'voucher_code' => '{{VOUCHER_CODE}}',
+                            'notes' => 'Booking dengan kode promo',
+                        ]),
+                    ],
+                ],
+                [
+                    'name' => 'Bayar Pelunasan Sisa DP (Snap Token LUNAS)',
+                    'event' => [
+                        [
+                            'listen' => 'test',
+                            'script' => ['exec' => $signWebhookScript, 'type' => 'text/javascript'],
+                        ],
+                    ],
+                    'request' => [
+                        'method' => 'POST',
+                        'header' => $json('TOKEN'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/bookings/{{BOOKING_ID}}/pay-remaining"),
+                    ],
+                ],
+                [
+                    'name' => 'Webhook Pelunasan (SHA-512 -> FULLY_PAID)',
+                    'request' => [
+                        'method' => 'POST',
+                        'header' => [
+                            ['key' => 'Accept', 'value' => 'application/json'],
+                            ['key' => 'Content-Type', 'value' => 'application/json'],
+                        ],
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/payments/webhook/midtrans"),
+                        'body' => $raw([
+                            'order_id' => '{{ORDER_ID}}',
+                            'status_code' => '200',
+                            'gross_amount' => '{{GROSS_AMOUNT}}',
+                            'signature_key' => '{{WEBHOOK_SIGNATURE}}',
+                            'transaction_status' => 'settlement',
+                            'fraud_status' => 'accept',
+                            'payment_type' => 'qris',
+                            'transaction_id' => 'trx-lunas-demo',
+                        ]),
+                    ],
+                ],
+                [
+                    'name' => 'List Voucher (Pengelola)',
+                    'request' => [
+                        'method' => 'GET',
+                        'header' => $json('TOKEN_PENGELOLA'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/manage/vouchers"),
+                    ],
+                ],
+                [
+                    'name' => 'Create Voucher (Pengelola, Auto-Unique Code)',
+                    'event' => [
+                        [
+                            'listen' => 'prerequest',
+                            'script' => [
+                                'exec' => ['pm.collectionVariables.set("UNIQUE_VOUCHER_CODE", "PROMO" + Math.floor(10000 + Math.random() * 90000));'],
+                                'type' => 'text/javascript',
+                            ],
+                        ],
+                        [
+                            'listen' => 'test',
+                            'script' => [
+                                'exec' => [
+                                    'var jsonData = pm.response.json();',
+                                    'if (jsonData && jsonData.data && jsonData.data.id) {',
+                                    '    pm.collectionVariables.set("NEW_VOUCHER_ID", jsonData.data.id);',
+                                    '}',
+                                ],
+                                'type' => 'text/javascript',
+                            ],
+                        ],
+                    ],
+                    'request' => [
+                        'method' => 'POST',
+                        'header' => $json('TOKEN_PENGELOLA'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/manage/vouchers"),
+                        'body' => $raw([
+                            'venue_id' => (int) $demo['venue_id'],
+                            'code' => '{{UNIQUE_VOUCHER_CODE}}',
+                            'discount_type' => 'percentage',
+                            'discount_value' => 15,
+                            'max_discount_amount' => 30000,
+                            'min_order_amount' => 100000,
+                            'quota' => 25,
+                            'expires_at' => gmdate('Y-m-d\TH:i:s\Z', strtotime('+30 days')),
+                        ]),
+                    ],
+                ],
+                [
+                    'name' => 'Nonaktifkan Voucher (PATCH)',
+                    'request' => [
+                        'method' => 'PATCH',
+                        'header' => $json('TOKEN_PENGELOLA'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/manage/vouchers/{{NEW_VOUCHER_ID}}"),
+                        'body' => $raw(['is_active' => false]),
+                    ],
+                ],
+                [
+                    'name' => 'Hapus Voucher Belum Terpakai (204)',
+                    'request' => [
+                        'method' => 'DELETE',
+                        'header' => $json('TOKEN_PENGELOLA'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/manage/vouchers/{{NEW_VOUCHER_ID}}"),
+                    ],
+                ],
+            ],
+        ];
     }
 }

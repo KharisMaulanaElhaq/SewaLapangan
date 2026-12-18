@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\v1\BookingController as ApiBookingController;
+use App\Http\Controllers\Api\v1\VoucherController as ApiVoucherController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\BookingController;
 use App\Http\Controllers\Web\DashboardController;
@@ -42,6 +44,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/my-bookings', [BookingController::class, 'myBookings'])->name('my.bookings');
     Route::post('/booking/{id}/cancel', [BookingController::class, 'cancel'])->name('booking.cancel');
 
+    // Voucher promo check (checkout) & pelunasan sisa DP (JSON, reuse API v1 logic with web session)
+    Route::post('/vouchers/validate', [ApiVoucherController::class, 'validateCode'])->name('vouchers.validate');
+    Route::post('/booking/{id}/pay-remaining', [ApiBookingController::class, 'payRemaining'])->name('booking.pay-remaining');
+
     // Pengelola Dashboard
     Route::prefix('dashboard/pengelola')->middleware('role:pengelola,admin')->group(function () {
         Route::get('/', [DashboardController::class, 'pengelola'])->name('pengelola.dashboard');
@@ -55,6 +61,9 @@ Route::middleware('auth')->group(function () {
         Route::delete('/courts/{id}', [DashboardController::class, 'destroyCourt'])->name('pengelola.court.destroy');
         Route::post('/prices', [DashboardController::class, 'storePrice'])->name('pengelola.price.store');
         Route::delete('/prices/{id}', [DashboardController::class, 'destroyPrice'])->name('pengelola.price.destroy');
+        Route::post('/vouchers', [DashboardController::class, 'storeVoucher'])->name('pengelola.voucher.store');
+        Route::patch('/vouchers/{id}/toggle', [DashboardController::class, 'toggleVoucher'])->name('pengelola.voucher.toggle');
+        Route::delete('/vouchers/{id}', [DashboardController::class, 'destroyVoucher'])->name('pengelola.voucher.destroy');
     });
 
     // Admin Dashboard

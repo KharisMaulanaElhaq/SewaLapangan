@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SportVenue Core Booking API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     # SportVenue RESTful API Specification (v1)
     Kontrak API resmi platform penyewaan lapangan olahraga terintegrasi (**SportVenue**).
@@ -52,6 +52,10 @@ tags:
     description: Penjadwalan pemblokiran slot operasional lapangan untuk perawatan (*maintenance*) atau turnamen.
   - name: Manage - Bookings
     description: Operasional mitra pengelola untuk memverifikasi kedatangan pelanggan (COMPLETED / NO_SHOW).
+  - name: Vouchers
+    description: Validasi kode promo / voucher diskon dan simulasi potongan harga sebelum checkout (Fitur 2 v1.2).
+  - name: Manage - Vouchers
+    description: Pengelola dan admin membuat, mengaktifkan/menonaktifkan, dan menghapus kode promo venue atau global (Fitur 2 v1.2).
   - name: Admin - Users
     description: Hak akses administrator sistem untuk memantau pengguna dan verifikasi akun mitra pengelola baru.
 
@@ -565,6 +569,240 @@ paths:
                 status: error
                 message: Transaksi sudah dibayar atau telah melewati batas holding pembayaran.
                 code: PAYMENT_NOT_ALLOWED
+
+  /bookings/{id}/pay-remaining:
+    post:
+      tags: [Payments]
+      summary: Inisialisasi Snap Token pelunasan sisa DP (Full Settlement)
+      description: |
+        Menerbitkan Midtrans Snap Token bertipe `lunas` sebesar `net_total - paid_amount`.
+        Hanya untuk booking milik sendiri yang berstatus `CONFIRMED` dengan `payment_status = DP_PAID`.
+        Webhook settlement untuk order `PAY-{code}-LUNAS-*` menambah `paid_amount` dan mengubah `payment_status` menjadi `FULLY_PAID`.
+      operationId: initiateRemainingPayment
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "201":
+          description: Token pelunasan berhasil diterbitkan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentInitResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Belum bayar DP, booking belum CONFIRMED, atau sudah lunas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                status: error
+                message: Booking ini sudah lunas, tidak ada sisa tagihan.
+                code: SETTLEMENT_NOT_ALLOWED
+
+  /vouchers/validate:
+    post:
+      tags: [Vouchers]
+      summary: Validasi kode promo & simulasi potongan harga
+      description: |
+        Memeriksa masa aktif, status aktif, kuota, venue, dan minimal order voucher tanpa memakai kuota.
+        Total pesanan dihitung dari `court_id` + `slots`, atau dari `total_price` bila slot tidak dikirim.
+      operationId: validateVoucher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoucherValidateInput"
+      responses:
+        "200":
+          description: Voucher valid beserta simulasi potongan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: Voucher valid dan dapat digunakan.
+                  data:
+                    $ref: "#/components/schemas/VoucherSimulation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Kode voucher tidak ditemukan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                status: error
+                message: Kode voucher tidak ditemukan.
+                code: VOUCHER_NOT_FOUND
+        "409":
+          description: Voucher habis kuota (VOUCHER_EXHAUSTED), kedaluwarsa (VOUCHER_EXPIRED), belum berlaku (VOUCHER_NOT_STARTED), atau nonaktif (VOUCHER_INACTIVE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                status: error
+                message: Kuota voucher sudah habis terpakai.
+                code: VOUCHER_EXHAUSTED
+        "422":
+          description: Input tidak valid, minimal order belum terpenuhi (VOUCHER_MIN_ORDER_NOT_MET), atau voucher tidak berlaku di venue (VOUCHER_NOT_APPLICABLE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /manage/vouchers:
+    get:
+      tags: [Manage - Vouchers]
+      summary: Daftar voucher milik venue pengelola (admin melihat semua termasuk global)
+      operationId: listManagedVouchers
+      parameters:
+        - name: venue_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: is_active
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Daftar voucher
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Voucher"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Manage - Vouchers]
+      summary: Buat kode promo voucher (venue atau global)
+      description: Pengelola wajib mengisi `venue_id` miliknya. Voucher global (`venue_id = null`) hanya dapat dibuat admin.
+      operationId: createVoucher
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoucherInput"
+      responses:
+        "201":
+          description: Voucher berhasil dibuat
+          headers:
+            Location:
+              schema:
+                type: string
+                example: /api/v1/manage/vouchers/3
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: Voucher promo berhasil dibuat.
+                  data:
+                    $ref: "#/components/schemas/Voucher"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /manage/vouchers/{id}:
+    patch:
+      tags: [Manage - Vouchers]
+      summary: Aktifkan / nonaktifkan atau ubah voucher
+      operationId: updateVoucher
+      parameters:
+        - $ref: "#/components/parameters/VoucherId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                is_active:
+                  type: boolean
+                  example: false
+                quota:
+                  type: integer
+                  minimum: 1
+                expires_at:
+                  type: [string, "null"]
+                  format: date-time
+      responses:
+        "200":
+          description: Voucher diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    $ref: "#/components/schemas/Voucher"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Manage - Vouchers]
+      summary: Hapus voucher yang belum pernah terpakai
+      operationId: deleteVoucher
+      parameters:
+        - $ref: "#/components/parameters/VoucherId"
+      responses:
+        "204":
+          description: Voucher dihapus
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Voucher sudah pernah digunakan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                status: error
+                message: Voucher sudah pernah digunakan dan tidak dapat dihapus. Nonaktifkan voucher sebagai gantinya.
+                code: VOUCHER_IN_USE
 
   /bookings/{id}/cancellation:
     post:
@@ -1176,6 +1414,16 @@ components:
         type: integer
         minimum: 1
         example: 45
+
+    VoucherId:
+      name: id
+      in: path
+      required: true
+      description: ID numerik unik voucher promo
+      schema:
+        type: integer
+        minimum: 1
+        example: 3
 
     PriceId:
       name: id
@@ -1896,10 +2144,40 @@ components:
           type: number
           format: float
           example: 240000.00
+        voucher_id:
+          type: [integer, "null"]
+          example: 3
+        voucher_code:
+          type: [string, "null"]
+          example: HEMAT10
+        discount_amount:
+          type: number
+          format: float
+          description: Potongan voucher. percentage = min(total * value / 100, max_discount_amount), fixed = min(value, total).
+          example: 15000.00
+        net_total:
+          type: number
+          format: float
+          description: total_price - discount_amount
+          example: 225000.00
         dp_amount:
           type: number
           format: float
-          example: 72000.00
+          description: round(net_total * dp_percent / 100)
+          example: 67500.00
+        paid_amount:
+          type: number
+          format: float
+          example: 67500.00
+        remaining_amount:
+          type: number
+          format: float
+          description: net_total - paid_amount (sisa tagihan pelunasan)
+          example: 157500.00
+        payment_status:
+          type: string
+          enum: [UNPAID, DP_PAID, FULLY_PAID]
+          example: DP_PAID
         status:
           type: string
           enum: [PENDING_PAYMENT, CONFIRMED, COMPLETED, CANCELLED, EXPIRED, NO_SHOW]
@@ -1957,6 +2235,159 @@ components:
           type: [string, "null"]
           maxLength: 255
           example: Latihan tanding komunitas futsal
+        voucher_code:
+          type: [string, "null"]
+          maxLength: 50
+          description: Kode promo opsional. Kuota voucher dikunci atomik (lockForUpdate) saat booking dibuat dan dikembalikan bila booking EXPIRED.
+          example: HEMAT10
+
+    Voucher:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 3
+        venue_id:
+          type: [integer, "null"]
+          description: null = voucher global
+          example: 1
+        venue_name:
+          type: [string, "null"]
+          example: Gelora Futsal Arena
+        scope:
+          type: string
+          enum: [global, venue]
+          example: venue
+        code:
+          type: string
+          example: HEMAT10
+        discount_type:
+          type: string
+          enum: [percentage, fixed]
+          example: percentage
+        discount_value:
+          type: number
+          example: 10
+        min_order_amount:
+          type: number
+          example: 100000
+        max_discount_amount:
+          type: [number, "null"]
+          example: 25000
+        quota:
+          type: integer
+          example: 50
+        used_count:
+          type: integer
+          example: 12
+        remaining_quota:
+          type: integer
+          example: 38
+        starts_at:
+          type: [string, "null"]
+          format: date-time
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+        is_active:
+          type: boolean
+          example: true
+
+    VoucherInput:
+      type: object
+      required: [code, discount_type, discount_value, quota]
+      properties:
+        venue_id:
+          type: [integer, "null"]
+          example: 1
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9_-]+$"
+          maxLength: 50
+          example: HEMAT10
+        discount_type:
+          type: string
+          enum: [percentage, fixed]
+          example: percentage
+        discount_value:
+          type: number
+          description: Persentase (maks 100) atau nominal rupiah
+          example: 10
+        min_order_amount:
+          type: number
+          example: 100000
+        max_discount_amount:
+          type: [number, "null"]
+          example: 25000
+        quota:
+          type: integer
+          minimum: 1
+          example: 50
+        starts_at:
+          type: [string, "null"]
+          format: date-time
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          example: "2027-01-31T23:59:00+07:00"
+        is_active:
+          type: boolean
+          example: true
+
+    VoucherValidateInput:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          example: HEMAT10
+        court_id:
+          type: integer
+          example: 1
+        slots:
+          type: array
+          items:
+            type: string
+          example:
+            - "2026-10-25 09:00:00"
+        total_price:
+          type: number
+          description: Dipakai bila slots tidak dikirim
+          example: 200000
+
+    VoucherSimulation:
+      type: object
+      properties:
+        code:
+          type: string
+          example: HEMAT10
+        discount_type:
+          type: string
+          example: percentage
+        discount_value:
+          type: number
+          example: 10
+        max_discount_amount:
+          type: [number, "null"]
+          example: 25000
+        remaining_quota:
+          type: integer
+          example: 38
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+        total_price:
+          type: number
+          example: 200000
+        discount_amount:
+          type: number
+          example: 20000
+        net_total:
+          type: number
+          example: 180000
+        dp_amount:
+          type: [number, "null"]
+          example: 54000
 
     BookingCancellationInput:
       type: object

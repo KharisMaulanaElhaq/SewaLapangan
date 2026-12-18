@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\ScheduleBlock;
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\Voucher;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -228,6 +229,8 @@ class DatabaseSeeder extends Seeder
                     'court_id' => $firstCourt->id,
                     'total_price' => 180000,
                     'dp_amount' => 54000, // 30%
+                    'paid_amount' => 54000, // DP settled, sisa Rp 126.000 dapat dilunasi via /pay-remaining
+                    'payment_status' => Booking::PAYMENT_DP_PAID,
                     'status' => Booking::STATUS_CONFIRMED,
                     'expires_at' => Carbon::now()->addMinutes(15),
                     'cancel_free_hours_snapshot' => 24,
@@ -257,5 +260,33 @@ class DatabaseSeeder extends Seeder
                 ]
             );
         }
+
+        // Demo vouchers (Fitur 2 - Voucher Diskon & Pelunasan)
+        Voucher::firstOrCreate(
+            ['code' => 'HEMAT10'],
+            [
+                'venue_id' => $venue1->id,
+                'discount_type' => Voucher::TYPE_PERCENTAGE,
+                'discount_value' => 10,
+                'min_order_amount' => 100000,
+                'max_discount_amount' => 25000,
+                'quota' => 100,
+                'expires_at' => Carbon::now()->addMonths(3),
+                'is_active' => true,
+            ]
+        );
+
+        Voucher::firstOrCreate(
+            ['code' => 'SPORTVENUE20K'],
+            [
+                'venue_id' => null, // global voucher (admin)
+                'discount_type' => Voucher::TYPE_FIXED,
+                'discount_value' => 20000,
+                'min_order_amount' => 150000,
+                'quota' => 50,
+                'expires_at' => Carbon::now()->addMonths(3),
+                'is_active' => true,
+            ]
+        );
     }
 }

@@ -381,4 +381,53 @@ class VoucherAndSettlementTest extends TestCase
         Sanctum::actingAs($this->penyewa);
         $this->getJson('/api/v1/manage/vouchers')->assertStatus(403);
     }
+
+    /**
+     * 6. Web UI: Kelola Voucher tab, promo code on checkout form, and "Bayar Pelunasan Sisa" button.
+     */
+    public function test_web_ui_voucher_management_checkout_and_settlement_button(): void
+    {
+        $this->actingAs($this->pengelola)
+            ->post(route('pengelola.voucher.store'), [
+                'venue_id' => $this->venue->id,
+                'code' => 'webpromo',
+                'discount_type' => 'fixed',
+                'discount_value' => 20000,
+                'quota' => 3,
+            ])->assertRedirect()->assertSessionHas('success');
+
+        $voucher = Voucher::where('code', 'WEBPROMO')->firstOrFail();
+
+        $this->actingAs($this->pengelola)->get(route('pengelola.dashboard'))
+            ->assertOk()->assertSee('Kelola Voucher')->assertSee('WEBPROMO');
+
+        // Other pengelola cannot toggle it
+        $this->actingAs($this->otherPengelola)
+            ->patch(route('pengelola.voucher.toggle', $voucher->id))->assertNotFound();
+
+        $this->actingAs($this->penyewa)->get(route('venues.show', $this->venue->id))
+            ->assertOk()->assertSee('Kode Promo')->assertSee('Pakai');
+
+        $response = $this->actingAs($this->penyewa)->post(route('venues.book'), [
+            'court_id' => $this->court->id,
+            'slots' => $this->slots(),
+            'voucher_code' => 'WEBPROMO',
+        ]);
+
+        $booking = Booking::firstOrFail();
+        $response->assertRedirect(route('booking.checkout', $booking->id));
+        $this->assertEquals(20000, (float) $booking->discount_amount);
+        $this->assertEquals(54000, (float) $booking->dp_amount);
+
+        $this->actingAs($this->penyewa)->get(route('booking.checkout', $booking->id))
+            ->assertOk()->assertSee('Potongan Voucher')->assertSee('WEBPROMO');
+
+        $booking->update(['status' => Booking::STATUS_CONFIRMED, 'paid_amount' => 54000, 'payment_status' => Booking::PAYMENT_DP_PAID]);
+
+        $this->actingAs($this->penyewa)->get(route('booking.checkout', $booking->id))
+            ->assertOk()->assertSee('Bayar Pelunasan Sisa via Midtrans');
+
+        $this->actingAs($this->penyewa)->postJson(route('booking.pay-remaining', $booking->id))
+            ->assertStatus(201)->assertJsonPath('amount', 126000);
+    }
 }

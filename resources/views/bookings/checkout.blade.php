@@ -133,6 +133,17 @@
                         <span class="font-mono font-black text-ink-900 text-sm">Rp {{ number_format($booking->total_price, 0, ',', '.') }}</span>
                     </div>
 
+                    @if($booking->discount_amount > 0)
+                        <div class="flex justify-between items-center text-rose-600">
+                            <span class="font-medium">Potongan Voucher @if($booking->voucher)<span class="font-mono font-bold">({{ $booking->voucher->code }})</span>@endif</span>
+                            <span class="font-mono font-bold text-sm">- Rp {{ number_format($booking->discount_amount, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between items-center text-slate-600">
+                            <span class="font-medium">Total Tagihan Bersih</span>
+                            <span class="font-mono font-black text-ink-900 text-sm">Rp {{ number_format($booking->netTotal(), 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+
                     <div class="flex justify-between items-center text-emerald-900 font-bold border-t border-slate-200/80 pt-3">
                         <div>
                             <span class="block">DP Di Muka Wajib Dibayar</span>
@@ -141,9 +152,20 @@
                         <span class="font-mono text-xl text-emerald-600 font-black">Rp {{ number_format($booking->dp_amount, 0, ',', '.') }}</span>
                     </div>
 
-                    <div class="flex justify-between items-center text-slate-400 text-xs">
-                        <span>Sisa Pelunasan di Lokasi</span>
-                        <span class="font-mono font-semibold text-slate-600">Rp {{ number_format($booking->total_price - $booking->dp_amount, 0, ',', '.') }}</span>
+                    @if($booking->paid_amount > 0)
+                        <div class="flex justify-between items-center text-slate-600 text-xs">
+                            <span>Sudah Dibayar</span>
+                            <span class="font-mono font-semibold">Rp {{ number_format($booking->paid_amount, 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+
+                    <div class="flex justify-between items-center text-xs {{ $booking->isFullyPaid() ? 'text-emerald-700 font-bold' : 'text-slate-400' }}">
+                        <span>{{ $booking->isFullyPaid() ? 'Status Pembayaran' : 'Sisa Pelunasan' }}</span>
+                        @if($booking->isFullyPaid())
+                            <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-black text-emerald-800 border border-emerald-200">LUNAS</span>
+                        @else
+                            <span class="font-mono font-semibold text-slate-600">Rp {{ number_format($booking->isPendingPayment() ? $booking->netTotal() - $booking->dp_amount : $booking->remainingAmount(), 0, ',', '.') }}</span>
+                        @endif
                     </div>
 
                     @if($booking->refund_amount > 0)
@@ -188,10 +210,23 @@
                                 </svg>
                             </div>
                         </div>
-                        <h4 class="font-black text-ink-900 text-lg">Pembayaran DP Berhasil Diterima</h4>
+                        <h4 class="font-black text-ink-900 text-lg">{{ $booking->isFullyPaid() ? 'Booking Sudah Lunas' : 'Pembayaran DP Berhasil Diterima' }}</h4>
                         <p class="text-xs text-emerald-900 max-w-sm mx-auto leading-relaxed">
                             Slot lapangan Anda telah resmi terkonfirmasi. Tunjukkan kode booking <strong class="font-mono text-sm font-black">{{ $booking->code }}</strong> kepada pengelola venue saat hadir di lokasi.
                         </p>
+                        @if($booking->canPayRemaining())
+                            <div class="rounded-2xl border border-emerald-200 bg-white p-4 space-y-2.5 text-left">
+                                <div class="flex items-center justify-between text-xs">
+                                    <span class="font-bold text-ink-900">Sisa tagihan</span>
+                                    <span class="font-mono font-black text-emerald-700 text-base">Rp {{ number_format($booking->remainingAmount(), 0, ',', '.') }}</span>
+                                </div>
+                                <button type="button" @click="payRemaining()" :disabled="settling"
+                                    class="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 py-3 px-4 font-black text-white text-sm shadow-md shadow-emerald-600/25 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98] transition min-h-[44px] disabled:opacity-60">
+                                    <span x-text="settling ? 'Menyiapkan pembayaran...' : 'Bayar Pelunasan Sisa via Midtrans'"></span>
+                                </button>
+                                <p class="text-[10px] text-slate-400">Lunasi sekarang secara cashless, atau bayar sisa tagihan langsung di lokasi venue.</p>
+                            </div>
+                        @endif
                         <div class="pt-2 flex flex-wrap justify-center gap-2.5">
                             <a href="{{ \Illuminate\Support\Facades\Route::has('booking.invoice') ? route('booking.invoice', $booking->id) : route('booking.checkout', ['id' => $booking->id, 'view' => 'invoice']) }}"
                                 class="inline-flex items-center gap-1.5 rounded-xl bg-ink-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 transition min-h-[44px] shadow-soft-xs">
@@ -234,6 +269,7 @@
             countdownFormatted: '--:--',
             snapToken: "{{ $payment->snap_token ?? '' }}",
             orderId: "{{ $payment->order_id ?? '' }}",
+            settling: false,
 
             init() {
                 @if($booking->isPendingPayment())
@@ -283,6 +319,39 @@
                         console.log('Customer closed payment popup.');
                     }
                 });
+            },
+
+            async payRemaining() {
+                this.settling = true;
+                try {
+                    const res = await fetch("{{ route('booking.pay-remaining', $booking->id) }}", {
+                        method: "POST",
+                        headers: {
+                            "Accept": "application/json",
+                            "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                        }
+                    });
+                    const data = await res.json();
+
+                    if (!res.ok || data.status !== 'success') {
+                        alert(data.message || 'Pelunasan belum dapat diproses.');
+                        return;
+                    }
+
+                    this.snapToken = data.snap_token;
+                    this.orderId = data.order_id;
+
+                    const isMockToken = String(data.snap_token).startsWith('snap-mock-') || String(data.snap_token).startsWith('snap-sim-');
+                    if (typeof window.snap !== 'undefined' && !isMockToken) {
+                        this.payWithSnap();
+                    } else if (confirm('Mode sandbox: simulasikan pelunasan Rp ' + Number(data.amount).toLocaleString('id-ID') + ' berhasil dibayar?')) {
+                        this.simulateSandboxSettlement();
+                    }
+                } catch (e) {
+                    alert('Terjadi kesalahan: ' + e.message);
+                } finally {
+                    this.settling = false;
+                }
             },
 
             async simulateSandboxSettlement() {
