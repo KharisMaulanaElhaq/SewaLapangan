@@ -242,19 +242,19 @@ class BookingService
                     throw new Exception('Satu atau lebih slot yang dipilih sudah terisi atau di-hold. Silakan pilih slot lain.');
                 }
 
-                // Check for schedule blocks
-                $firstSlot = Carbon::parse($slotStartsUtc[0]);
-                $lastSlot = Carbon::parse(end($slotStartsUtc))->addMinutes(60);
+                // Check for schedule blocks using strict interval overlap (handles multi-hour Event & Maintenance blocks)
+                foreach ($slotStartsUtc as $slotStartStr) {
+                    $sStart = Carbon::parse($slotStartStr);
+                    $sEnd = $sStart->copy()->addMinutes(60);
 
-                $hasBlock = ScheduleBlock::where('court_id', $court->id)
-                    ->where(function ($q) use ($firstSlot, $lastSlot) {
-                        $q->whereBetween('start_at', [$firstSlot, $lastSlot])
-                            ->orWhereBetween('end_at', [$firstSlot, $lastSlot]);
-                    })
-                    ->exists();
+                    $hasBlock = ScheduleBlock::where('court_id', $court->id)
+                        ->where('start_at', '<', $sEnd)
+                        ->where('end_at', '>', $sStart)
+                        ->exists();
 
-                if ($hasBlock) {
-                    throw new Exception('Slot terpilih berbenturan dengan jadwal perawatan atau kegiatan venue.');
+                    if ($hasBlock) {
+                        throw new Exception('Slot terpilih berbenturan dengan jadwal perawatan atau Event/Turnamen venue.');
+                    }
                 }
 
                 // Check consecutive slots if multiple

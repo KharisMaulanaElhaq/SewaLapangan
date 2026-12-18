@@ -54,6 +54,12 @@ tags:
     description: Operasional mitra pengelola untuk memverifikasi kedatangan pelanggan (COMPLETED / NO_SHOW).
   - name: Admin - Users
     description: Hak akses administrator sistem untuk memantau pengguna dan verifikasi akun mitra pengelola baru.
+  - name: Events
+    description: Katalog turnamen & event olahraga publik, detail tab (info, peserta, jadwal, hasil/klasemen), pendaftaran perorangan/tim, pembayaran Midtrans Snap, dan refund.
+  - name: Manage - Events
+    description: Pengajuan event oleh pengelola venue, manajemen peserta & konfirmasi refund, penyusunan jadwal tanding, dan input skor.
+  - name: Admin - Events
+    description: Moderasi dan persetujuan (Approve / Reject) event sebelum tayang ke publik dan memblokir slot lapangan.
 
 security:
   - bearerAuth: []
@@ -1113,6 +1119,159 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /events:
+    get:
+      tags: [Events]
+      summary: Katalog event & turnamen publik dengan pencarian dan filter
+      operationId: listEvents
+      security: []
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, REGISTRATION_CLOSED, ONGOING, COMPLETED] }
+        - name: sport
+          in: query
+          schema: { type: string }
+        - name: participant_type
+          in: query
+          schema: { type: string, enum: [individual, team] }
+        - name: is_free
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Daftar event publik beserta metadata paginasi.
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /events/{idOrSlug}:
+    get:
+      tags: [Events]
+      summary: Detail lengkap event beserta jadwal lapangan dan kebijakan refund
+      operationId: getEventDetail
+      security: []
+      parameters:
+        - name: idOrSlug
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Detail event berhasil diambil.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /events/{id}/register:
+    post:
+      tags: [Events]
+      summary: Mendaftar event (Perorangan atau Tim) — Wajib Login
+      operationId: registerEvent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "201":
+          description: Pendaftaran berhasil dibuat (CONFIRMED untuk gratis, PENDING_PAYMENT untuk berbayar).
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /event-registrations/{id}/pay:
+    post:
+      tags: [Events]
+      summary: Inisiasi pembayaran Midtrans Snap (PAY-EVT-*) untuk event berbayar
+      operationId: payEventRegistration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "201":
+          description: Snap token berhasil diterbitkan.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /event-registrations/{id}/cancel:
+    post:
+      tags: [Events]
+      summary: Batalkan pendaftaran event & kalkulasi refund otomatis berbasis snapshot
+      operationId: cancelEventRegistration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Pendaftaran dibatalkan dan nominal refund dihitung.
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /manage/events:
+    get:
+      tags: [Manage - Events]
+      summary: Daftar event milik pengelola venue
+      operationId: listManageEvents
+      responses:
+        "200":
+          description: Daftar event pengelola.
+    post:
+      tags: [Manage - Events]
+      summary: Buat draf atau ajukan event baru untuk persetujuan Admin
+      operationId: createManageEvent
+      responses:
+        "201":
+          description: Event berhasil dibuat.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/events/{id}/approve:
+    patch:
+      tags: [Admin - Events]
+      summary: Admin menyetujui event (PENDING_REVIEW -> OPEN) dan otomatis memblokir slot lapangan
+      operationId: approveAdminEvent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Event disetujui dan slot lapangan diblokir atomik.
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/events/{id}/reject:
+    patch:
+      tags: [Admin - Events]
+      summary: Admin menolak pengajuan event disertai alasan penolakan
+      operationId: rejectAdminEvent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Pengajuan event ditolak.
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
 # ==========================================
 # REUSABLE COMPONENTS

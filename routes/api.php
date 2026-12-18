@@ -1,11 +1,14 @@
 <?php
 
 use App\Http\Controllers\Api\v1\Admin\AdminController;
+use App\Http\Controllers\Api\v1\Admin\AdminEventController;
 use App\Http\Controllers\Api\v1\AuthController;
 use App\Http\Controllers\Api\v1\BookingController;
 use App\Http\Controllers\Api\v1\CourtController;
+use App\Http\Controllers\Api\v1\EventController;
 use App\Http\Controllers\Api\v1\PaymentWebhookController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageCourtController;
+use App\Http\Controllers\Api\v1\Pengelola\ManageEventController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageVenueController;
 use App\Http\Controllers\Api\v1\VenueController;
 use Illuminate\Support\Facades\Route;
@@ -43,6 +46,13 @@ Route::prefix('v1')->group(function () {
     Route::get('venues/{id}', [VenueController::class, 'show']);
     Route::match(['get', 'post'], 'courts/{id}/availability', [CourtController::class, 'availability']);
 
+    // --- Public Events & Tournaments Discovery ---
+    Route::get('events', [EventController::class, 'index']);
+    Route::get('events/{idOrSlug}', [EventController::class, 'show']);
+    Route::get('events/{idOrSlug}/participants', [EventController::class, 'participants']);
+    Route::get('events/{idOrSlug}/matches', [EventController::class, 'matches']);
+    Route::get('events/{idOrSlug}/standings', [EventController::class, 'standings']);
+
     // --- Payment Webhook (Public Gateway Signature Validated) ---
     Route::post('payments/webhook/{provider?}', [PaymentWebhookController::class, 'handleWebhook']);
     Route::post('payments/simulate', [PaymentWebhookController::class, 'simulate']); // Sandbox testing helper
@@ -56,6 +66,12 @@ Route::prefix('v1')->group(function () {
         Route::post('bookings', [BookingController::class, 'store']);
         Route::post('bookings/{id}/cancel', [BookingController::class, 'cancel']);
         Route::post('bookings/{id}/pay', [BookingController::class, 'pay']);
+
+        // Event Participant Operations (Login Required)
+        Route::get('my-events', [EventController::class, 'myEvents']);
+        Route::post('events/{id}/register', [EventController::class, 'register']);
+        Route::post('event-registrations/{id}/pay', [EventController::class, 'pay']);
+        Route::post('event-registrations/{id}/cancel', [EventController::class, 'cancel']);
 
         // --- Pengelola (Venue Owner) Management ---
         Route::prefix('manage')->middleware('role:pengelola,admin')->group(function () {
@@ -78,6 +94,19 @@ Route::prefix('v1')->group(function () {
 
             // Booking Operational Status (COMPLETED / NO_SHOW)
             Route::patch('bookings/{id}/status', [ManageCourtController::class, 'updateBookingStatus']);
+
+            // Event & Tournament Management (Pengelola)
+            Route::get('events', [ManageEventController::class, 'index']);
+            Route::post('events', [ManageEventController::class, 'store']);
+            Route::put('events/{id}', [ManageEventController::class, 'update']);
+            Route::post('events/{id}/submit-review', [ManageEventController::class, 'submitReview']);
+            Route::patch('events/{id}/status', [ManageEventController::class, 'updateStatus']);
+            Route::delete('events/{id}', [ManageEventController::class, 'destroy']);
+            Route::patch('event-registrations/{id}/refund', [ManageEventController::class, 'markRefunded']);
+            Route::post('events/{id}/matches', [ManageEventController::class, 'storeMatch']);
+            Route::post('events/{id}/matches/generate', [ManageEventController::class, 'generateMatches']);
+            Route::patch('event-matches/{matchId}', [ManageEventController::class, 'updateMatch']);
+            Route::delete('event-matches/{matchId}', [ManageEventController::class, 'destroyMatch']);
         });
 
         // --- Admin Platform Management ---
@@ -86,6 +115,11 @@ Route::prefix('v1')->group(function () {
             Route::patch('users/{id}/verify', [AdminController::class, 'verifyPengelola']);
             Route::get('transactions', [AdminController::class, 'transactions']);
             Route::get('webhook-logs', [AdminController::class, 'webhookLogs']);
+
+            // Admin Event Moderation & Approval
+            Route::get('events', [AdminEventController::class, 'index']);
+            Route::patch('events/{id}/approve', [AdminEventController::class, 'approve']);
+            Route::patch('events/{id}/reject', [AdminEventController::class, 'reject']);
         });
     });
 });

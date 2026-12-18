@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\v1;
 
 use App\Exceptions\InvalidWebhookSignatureException;
 use App\Http\Controllers\Controller;
+use App\Models\EventPayment;
 use App\Models\Payment;
 use App\Services\MidtransService;
 use Exception;
@@ -61,7 +62,10 @@ class PaymentWebhookController extends Controller
             'payment_type' => ['nullable', 'string'],
         ]);
 
-        $payment = Payment::where('order_id', $request->order_id)->firstOrFail();
+        $orderId = (string) $request->order_id;
+        $payment = str_starts_with($orderId, 'PAY-EVT-')
+            ? EventPayment::where('order_id', $orderId)->firstOrFail()
+            : Payment::where('order_id', $orderId)->firstOrFail();
         $serverKey = config('midtrans.server_key');
 
         $statusCode = '200';

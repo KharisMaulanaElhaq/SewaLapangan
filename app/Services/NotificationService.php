@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\NotificationLog;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
@@ -95,6 +96,20 @@ class NotificationService
             type: 'booking_cancelled',
             title: "Booking Dibatalkan: {$booking->code}",
             message: $msg
+        );
+    }
+
+    /**
+     * Generic public helper for sending & logging notifications (e.g. Event module).
+     */
+    public function send(User $user, string $type, string $title, string $message, string $channel = 'email'): NotificationLog
+    {
+        return $this->createLog(
+            userId: $user->id,
+            type: $type,
+            title: $title,
+            message: $message,
+            channel: $channel
         );
     }
 

@@ -404,6 +404,14 @@ class ManageCourtController extends Controller
             ], 403);
         }
 
+        if ($block->event_id !== null) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Jadwal ini diblokir otomatis oleh Event aktif. Ubah atau batalkan Event untuk melepas slot.',
+                'code' => 'EVENT_BLOCK_PROTECTED',
+            ], 409);
+        }
+
         $block->delete();
 
         return response()->noContent();

@@ -65,6 +65,10 @@
                 class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50 transition flex items-center gap-1.5">
                 <span>⛔ Blokir Jadwal</span>
             </button>
+            <a href="{{ route('pengelola.events.index') }}"
+                class="rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-xs font-bold text-white shadow-sm shadow-amber-500/30 hover:from-amber-600 hover:to-orange-600 transition flex items-center gap-1.5">
+                <span>🏆 Kelola Event &amp; Turnamen</span>
+            </a>
         </div>
     </div>
 

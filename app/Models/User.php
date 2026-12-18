@@ -71,4 +71,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(NotificationLog::class, 'user_id');
     }
+
+    public function createdEvents(): HasMany
+    {
+        return $this->hasMany(Event::class, 'created_by');
+    }
+
+    public function eventRegistrations(): HasMany
+    {
+        return $this->hasMany(EventRegistration::class, 'user_id');
+    }
 }

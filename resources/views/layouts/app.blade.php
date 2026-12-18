@@ -118,10 +118,17 @@
                     Cari Lapangan
                 </a>
 
+                <a href="{{ route('events.index') }}" class="rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 {{ request()->routeIs('events.*') ? 'bg-emerald-50 text-emerald-800 shadow-soft-xs font-bold' : 'text-slate-600 hover:text-ink-900 hover:bg-slate-100/80' }}">
+                    Event
+                </a>
+
                 @auth
                     @if(Auth::user()->isPenyewa())
                         <a href="{{ route('my.bookings') }}" class="rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 {{ request()->routeIs('my.bookings') ? 'bg-emerald-50 text-emerald-800 shadow-soft-xs font-bold' : 'text-slate-600 hover:text-ink-900 hover:bg-slate-100/80' }}">
                             Booking Saya
+                        </a>
+                        <a href="{{ route('my.events') }}" class="rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 {{ request()->routeIs('my.events') ? 'bg-emerald-50 text-emerald-800 shadow-soft-xs font-bold' : 'text-slate-600 hover:text-ink-900 hover:bg-slate-100/80' }}">
+                            Event Saya
                         </a>
                     @endif
 
@@ -196,6 +203,12 @@
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                                         </svg>
                                         <span>Booking Saya</span>
+                                    </a>
+                                    <a href="{{ route('my.events') }}" class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-emerald-700 transition">
+                                        <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>
+                                        </svg>
+                                        <span>Event Saya</span>
                                     </a>
                                 @endif
 
@@ -273,6 +286,14 @@
                     <span>Cari Lapangan</span>
                 </a>
 
+                <a href="{{ route('events.index') }}" @click="mobileMenuOpen = false"
+                    class="flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-bold transition min-h-[44px] {{ request()->routeIs('events.*') ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700 hover:bg-slate-50' }}">
+                    <svg class="h-5 w-5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>
+                    </svg>
+                    <span>Event &amp; Turnamen</span>
+                </a>
+
                 @auth
                     @if(Auth::user()->isPenyewa())
                         <a href="{{ route('my.bookings') }}" @click="mobileMenuOpen = false"
@@ -281,6 +302,13 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
                             </svg>
                             <span>Booking Saya</span>
+                        </a>
+                        <a href="{{ route('my.events') }}" @click="mobileMenuOpen = false"
+                            class="flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-bold transition min-h-[44px] {{ request()->routeIs('my.events') ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700 hover:bg-slate-50' }}">
+                            <svg class="h-5 w-5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>
+                            </svg>
+                            <span>Event Saya</span>
                         </a>
                     @endif
 

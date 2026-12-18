@@ -3,7 +3,7 @@
 @section('title', 'Admin Platform Dashboard')
 
 @section('content')
-<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8" x-data="{ payloadModal: false, activePayload: null }">
+<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-8" x-data="{ payloadModal: false, activePayload: null, rejectEventModal: false, rejectEventId: null, rejectEventTitle: '' }">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
@@ -117,6 +117,90 @@
                 </table>
             </div>
         @endif
+    </div>
+
+    <!-- Moderasi & Persetujuan Event (Admin Approval Gate) -->
+    <div class="rounded-3xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">🏆 Moderasi &amp; Persetujuan Event / Turnamen</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Event yang diajukan pengelola wajib disetujui Admin sebelum tayang ke publik dan memblokir slot lapangan otomatis.</p>
+            </div>
+            <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-bold text-indigo-800">
+                {{ ($pendingEvents ?? collect())->count() }} Menunggu Review
+            </span>
+        </div>
+
+        @if(($pendingEvents ?? collect())->isEmpty())
+            <div class="p-8 text-center text-xs text-slate-400 italic">
+                Tidak ada pengajuan event yang sedang menunggu persetujuan saat ini.
+            </div>
+        @else
+            <div class="divide-y divide-slate-100">
+                @foreach($pendingEvents as $ev)
+                    <div class="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/50 transition">
+                        <div class="space-y-1.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">{{ $ev->sport_type }}</span>
+                                <span class="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700">{{ $ev->participant_type === 'team' ? "Tim ({$ev->min_team_members}-{$ev->max_team_members} org)" : 'Perorangan' }}</span>
+                                <span class="rounded-md {{ $ev->is_free ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800' }} px-2 py-0.5 text-[10px] font-bold">
+                                    {{ $ev->is_free ? 'GRATIS' : 'Rp ' . number_format($ev->registration_fee, 0, ',', '.') }}
+                                </span>
+                                @if(!$ev->is_free && $ev->is_refundable)
+                                    <span class="text-[11px] text-slate-500">· Refund {{ $ev->cancel_refund_percent }}% (H-{{ $ev->cancel_free_hours }} jam)</span>
+                                @endif
+                            </div>
+                            <h4 class="text-sm font-extrabold text-slate-900">{{ $ev->title }}</h4>
+                            <p class="text-xs text-slate-600">
+                                Venue: <strong class="text-slate-800">{{ $ev->venue->name }}</strong> ({{ $ev->venue->city }}) · Pengelola: <strong>{{ $ev->creator->name }}</strong> · Kuota: <strong>{{ $ev->max_participants }}</strong>
+                            </p>
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                @foreach($ev->courtSchedules as $cs)
+                                    <span class="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-mono text-slate-700">
+                                        📅 {{ $cs->court?->name }}: {{ $cs->start_at->setTimezone('Asia/Jakarta')->format('d M Y H:i') }} - {{ $cs->end_at->setTimezone('Asia/Jakarta')->format('H:i') }} WIB
+                                    </span>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                            <form action="{{ route('admin.events.approve', $ev->id) }}" method="POST">
+                                @csrf
+                                <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition">
+                                    ✓ Setujui &amp; Tayangkan
+                                </button>
+                            </form>
+                            <button type="button"
+                                @click="rejectEventId = {{ $ev->id }}; rejectEventTitle = @js($ev->title); rejectEventModal = true"
+                                class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition">
+                                ✕ Tolak
+                            </button>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
+    <!-- Reject Event Modal -->
+    <div x-show="rejectEventModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4" @click.outside="rejectEventModal = false">
+            <h3 class="text-base font-extrabold text-slate-900">Tolak Pengajuan Event</h3>
+            <p class="text-xs text-slate-600">Berikan alasan penolakan untuk event <strong x-text="rejectEventTitle"></strong> agar pengelola dapat memperbaikinya.</p>
+            <form :action="'/dashboard/admin/events/' + rejectEventId + '/reject'" method="POST" class="space-y-4">
+                @csrf
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Alasan Penolakan</label>
+                    <textarea name="rejection_reason" rows="3" required minlength="5"
+                        placeholder="Contoh: Deskripsi peraturan belum lengkap atau jadwal lapangan bertabrakan dengan agenda kota..."
+                        class="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs focus:border-rose-500 focus:ring-rose-500"></textarea>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" @click="rejectEventModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50">Batal</button>
+                    <button type="submit" class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700">Kirim Penolakan</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     <!-- Webhook Gateway Monitoring (§7.7 & NFR-04) -->

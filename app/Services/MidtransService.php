@@ -139,6 +139,12 @@ class MidtransService
     public function handleWebhook(array $payload): array
     {
         $orderId = $payload['order_id'] ?? null;
+
+        // Isolate Event payments (PAY-EVT-*) cleanly without altering Booking webhook flow
+        if (is_string($orderId) && str_starts_with($orderId, 'PAY-EVT-')) {
+            return app(EventPaymentService::class)->handleWebhook($payload);
+        }
+
         $statusCode = $payload['status_code'] ?? '';
         $grossAmount = $payload['gross_amount'] ?? '';
         $signatureKey = $payload['signature_key'] ?? '';

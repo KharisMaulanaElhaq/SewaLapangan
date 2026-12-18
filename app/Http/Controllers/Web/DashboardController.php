@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Court;
 use App\Models\CourtPrice;
+use App\Models\Event;
 use App\Models\OperatingHour;
 use App\Models\Payment;
 use App\Models\ScheduleBlock;
@@ -464,6 +465,12 @@ class DashboardController extends Controller
         }
         $transactions = $transactionsQuery->paginate(10, ['*'], 'transactions_page');
 
+        // Pending Events awaiting Admin Approval
+        $pendingEvents = Event::with(['venue', 'creator', 'courtSchedules.court'])
+            ->where('status', Event::STATUS_PENDING_REVIEW)
+            ->latest()
+            ->get();
+
         // Webhook logs
         $webhookLogs = WebhookLog::latest()->take(20)->get();
         $failedWebhooksCount = WebhookLog::where('signature_valid', false)
@@ -474,6 +481,7 @@ class DashboardController extends Controller
             'totalUsers',
             'activePengelola',
             'pendingPengelola',
+            'pendingEvents',
             'totalRevenue',
             'totalBookings',
             'transactions',

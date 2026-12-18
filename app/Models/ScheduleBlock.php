@@ -12,9 +12,11 @@ class ScheduleBlock extends Model
 
     protected $fillable = [
         'court_id',
+        'event_id',
         'start_at',
         'end_at',
         'reason',
+        'block_type',
     ];
 
     protected function casts(): array
@@ -28,5 +30,10 @@ class ScheduleBlock extends Model
     public function court(): BelongsTo
     {
         return $this->belongsTo(Court::class, 'court_id');
+    }
+
+    public function event(): BelongsTo
+    {
+        return $this->belongsTo(Event::class, 'event_id');
     }
 }

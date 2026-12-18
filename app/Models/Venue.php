@@ -49,4 +49,9 @@ class Venue extends Model
     {
         return $this->hasManyThrough(Booking::class, Court::class, 'venue_id', 'court_id');
     }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(Event::class, 'venue_id');
+    }
 }
