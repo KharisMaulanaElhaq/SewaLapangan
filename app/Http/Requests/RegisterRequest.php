@@ -19,6 +19,7 @@ class RegisterRequest extends FormRequest
             'phone' => ['required', 'string', 'max:20'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'role' => ['nullable', 'string', 'in:penyewa,pengelola'],
+            'device_name' => ['nullable', 'string', 'max:255'],
         ];
     }
 

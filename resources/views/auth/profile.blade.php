@@ -131,6 +131,57 @@
             </div>
         </form>
     </div>
+
+    <!-- Perangkat & Sesi Aktif (Sanctum API Tokens) -->
+    <div class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+                <h2 class="text-base font-black text-slate-900">Perangkat &amp; Sesi Aktif</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Kelola daftar token API Sanctum yang sedang aktif pada perangkat Anda.</p>
+            </div>
+            @if(($activeSessions ?? collect())->isNotEmpty())
+                <form action="{{ route('profile.sessions.logout-all') }}" method="POST"
+                    onsubmit="return confirm('Cabut seluruh sesi perangkat API yang aktif?');">
+                    @csrf
+                    <button type="submit"
+                        class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 transition">
+                        Cabut Semua Sesi
+                    </button>
+                </form>
+            @endif
+        </div>
+
+        @forelse(($activeSessions ?? collect()) as $session)
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <span class="inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                        <p class="text-xs font-bold text-slate-900 truncate">{{ $session->name ?: 'Perangkat Tidak Dikenal' }}</p>
+                    </div>
+                    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                        <span>Dibuat: {{ $session->created_at?->format('d M Y H:i') ?? '-' }}</span>
+                        <span>Terakhir dipakai: {{ $session->last_used_at?->diffForHumans() ?? 'Belum pernah' }}</span>
+                        @if($session->expires_at)
+                            <span>Kedaluwarsa: {{ $session->expires_at->format('d M Y H:i') }}</span>
+                        @endif
+                    </div>
+                </div>
+                <form action="{{ route('profile.sessions.revoke', $session->id) }}" method="POST" class="flex-shrink-0">
+                    @csrf
+                    @method('DELETE')
+                    <button type="submit"
+                        class="rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:border-rose-300 transition">
+                        Cabut Akses
+                    </button>
+                </form>
+            </div>
+        @empty
+            <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-6 text-center">
+                <p class="text-xs font-semibold text-slate-600">Tidak ada sesi token API aktif saat ini.</p>
+                <p class="text-[11px] text-slate-400 mt-1">Token perangkat akan muncul di sini saat Anda login melalui REST API / aplikasi mobile.</p>
+            </div>
+        @endforelse
+    </div>
 </div>
 @endsection
 
