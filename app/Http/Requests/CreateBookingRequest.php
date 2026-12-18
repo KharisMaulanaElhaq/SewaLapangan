@@ -18,6 +18,7 @@ class CreateBookingRequest extends FormRequest
             'slots' => ['required', 'array', 'min:1'],
             'slots.*' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'voucher_code' => ['nullable', 'string', 'max:50'],
         ];
     }
 
@@ -29,6 +30,7 @@ class CreateBookingRequest extends FormRequest
             'slots.required' => 'Minimal satu slot waktu harus dipilih.',
             'slots.min' => 'Minimal satu slot waktu harus dipilih.',
             'slots.*.date' => 'Format waktu slot tidak valid.',
+            'voucher_code.max' => 'Kode voucher maksimal 50 karakter.',
         ];
     }
 }
