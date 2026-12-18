@@ -54,6 +54,8 @@ tags:
     description: Operasional mitra pengelola untuk memverifikasi kedatangan pelanggan (COMPLETED / NO_SHOW).
   - name: Admin - Users
     description: Hak akses administrator sistem untuk memantau pengguna dan verifikasi akun mitra pengelola baru.
+  - name: Notifications
+    description: Inbox notifikasi in-app real-time (daftar notifikasi, unread count, dan penandaan dibaca).
 
 security:
   - bearerAuth: []
@@ -130,6 +132,114 @@ paths:
       responses:
         "204":
           description: Token sesi berhasil dicabut, tidak ada konten yang dikembalikan
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/sessions:
+    get:
+      tags: [Auth]
+      summary: Daftar sesi perangkat Sanctum aktif
+      description: Mengambil daftar seluruh token sesi perangkat yang masih aktif milik pengguna login.
+      operationId: listAuthSessions
+      responses:
+        "200":
+          description: Daftar sesi perangkat aktif berhasil diambil
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /auth/sessions/{tokenId}:
+    delete:
+      tags: [Auth]
+      summary: Cabut sesi perangkat tertentu
+      description: Mencabut (revoke) token sesi perangkat tertentu milik pengguna login.
+      operationId: revokeAuthSession
+      parameters:
+        - name: tokenId
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID token Sanctum yang akan dicabut
+      responses:
+        "204":
+          description: Sesi perangkat berhasil dicabut
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Cabut seluruh sesi perangkat aktif
+      description: Mencabut seluruh token Sanctum aktif di semua perangkat milik pengguna login.
+      operationId: logoutAllDevices
+      responses:
+        "200":
+          description: Seluruh sesi perangkat aktif berhasil dicabut
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Daftar inbox notifikasi in-app pengguna
+      description: Mengambil daftar notifikasi milik pengguna login beserta jumlah unread_count.
+      operationId: listNotifications
+      parameters:
+        - name: unread_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Jika bernilai true/1, hanya menampilkan notifikasi belum dibaca
+        - name: per_page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: Jumlah item per halaman (maks 50)
+      responses:
+        "200":
+          description: Daftar notifikasi berhasil diambil
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Tandai satu notifikasi telah dibaca
+      description: Memperbarui kolom read_at pada notifikasi milik sendiri.
+      operationId: markNotificationAsRead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: ID notifikasi
+      responses:
+        "200":
+          description: Notifikasi berhasil ditandai telah dibaca
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Tandai seluruh notifikasi telah dibaca
+      description: Mengubah seluruh notifikasi belum dibaca milik pengguna login menjadi terbaca.
+      operationId: markAllNotificationsAsRead
+      responses:
+        "200":
+          description: Seluruh notifikasi berhasil ditandai telah dibaca
         "401":
           $ref: "#/components/responses/Unauthorized"
 

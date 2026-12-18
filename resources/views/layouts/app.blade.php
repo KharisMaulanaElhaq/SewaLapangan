@@ -156,6 +156,83 @@
                         </a>
                     </div>
                 @else
+                    <!-- In-App Notification Bell Dropdown -->
+                    <div class="relative" x-data="{ notifOpen: false }">
+                        <button @click="notifOpen = !notifOpen" @click.outside="notifOpen = false"
+                            type="button"
+                            aria-label="Notifikasi"
+                            class="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:text-ink-900 shadow-soft-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                            </svg>
+                            @if(($navUnreadCount ?? 0) > 0)
+                                <span class="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[10px] font-extrabold text-white shadow-sm ring-2 ring-white">
+                                    {{ $navUnreadCount > 99 ? '99+' : $navUnreadCount }}
+                                </span>
+                            @endif
+                        </button>
+
+                        <div x-show="notifOpen" x-cloak
+                            x-transition:enter="transition ease-out duration-150"
+                            x-transition:enter-start="opacity-0 scale-95 -translate-y-1"
+                            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                            x-transition:leave="transition ease-in duration-100"
+                            x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                            x-transition:leave-end="opacity-0 scale-95 -translate-y-1"
+                            class="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-200/90 bg-white shadow-soft-xl z-50 overflow-hidden">
+                            <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3 bg-slate-50/70">
+                                <div class="flex items-center gap-2">
+                                    <h3 class="text-xs font-extrabold text-ink-900">Notifikasi</h3>
+                                    @if(($navUnreadCount ?? 0) > 0)
+                                        <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                                            {{ $navUnreadCount }} Baru
+                                        </span>
+                                    @endif
+                                </div>
+                                @if(($navUnreadCount ?? 0) > 0)
+                                    <form method="POST" action="{{ route('notifications.read-all') }}">
+                                        @csrf
+                                        <button type="submit" class="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 transition">
+                                            Tandai Semua Dibaca
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+
+                            <div class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                                @forelse(($navNotifications ?? collect()) as $notif)
+                                    <div class="px-4 py-3 {{ $notif->isRead() ? 'bg-white' : 'bg-emerald-50/40' }} hover:bg-slate-50 transition">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <div class="min-w-0 flex-1">
+                                                <div class="flex items-center gap-1.5">
+                                                    @if(! $notif->isRead())
+                                                        <span class="h-2 w-2 rounded-full bg-rose-500 flex-shrink-0"></span>
+                                                    @endif
+                                                    <p class="text-xs font-bold text-ink-900 truncate">{{ $notif->title }}</p>
+                                                </div>
+                                                <p class="mt-1 text-[11px] leading-relaxed text-slate-600 line-clamp-2">{{ $notif->message }}</p>
+                                                <p class="mt-1 text-[10px] text-slate-400">{{ $notif->created_at?->diffForHumans() }}</p>
+                                            </div>
+                                            @if(! $notif->isRead() || $notif->action_url)
+                                                <form method="POST" action="{{ route('notifications.read', $notif->id) }}" class="flex-shrink-0">
+                                                    @csrf
+                                                    <button type="submit" class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 hover:border-emerald-300 hover:text-emerald-700 transition">
+                                                        {{ $notif->action_url ? 'Buka' : 'Baca' }}
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @empty
+                                    <div class="px-4 py-8 text-center">
+                                        <p class="text-xs font-semibold text-slate-500">Belum ada notifikasi.</p>
+                                        <p class="mt-1 text-[11px] text-slate-400">Aktivitas booking & pembayaran akan muncul di sini.</p>
+                                    </div>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="relative hidden sm:block" x-data="{ open: false }">
                         <button @click="open = !open" @click.outside="open = false"
                             class="flex items-center gap-2.5 rounded-full border border-slate-200/90 bg-white py-1.5 pl-2 pr-3.5 text-left text-sm hover:border-slate-300 shadow-soft-xs transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px]">
