@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\ScheduleBlock;
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\Voucher;
 use App\Models\WebhookLog;
 use App\Services\BookingService;
 use App\Services\MidtransService;
@@ -20,6 +21,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -81,6 +83,17 @@ class DashboardController extends Controller
         // Schedule blocks
         $scheduleBlocks = ScheduleBlock::whereIn('court_id', $courtIds)->with('court')->latest()->take(10)->get();
 
+        // Promo vouchers of this pengelola's venues (admin also sees global vouchers)
+        $vouchers = Voucher::with('venue')
+            ->where(function ($q) use ($venues, $user) {
+                $q->whereIn('venue_id', $venues->pluck('id'));
+                if ($user->isAdmin()) {
+                    $q->orWhereNull('venue_id');
+                }
+            })
+            ->latest()
+            ->get();
+
         return view('dashboard.pengelola', compact(
             'venues',
             'summary',
@@ -90,7 +103,8 @@ class DashboardController extends Controller
             'occupancyRate',
             'todayBookings',
             'bookings',
-            'scheduleBlocks'
+            'scheduleBlocks',
+            'vouchers'
         ));
     }
 
@@ -443,6 +457,89 @@ class DashboardController extends Controller
         $price->delete();
 
         return back()->with('success', 'Aturan harga berhasil dihapus.');
+    }
+
+    /**
+     * Create a promo voucher from the "Kelola Voucher" tab.
+     */
+    public function storeVoucher(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        $request->merge(['code' => Voucher::normalizeCode((string) $request->input('code'))]);
+
+        $validated = $request->validate([
+            'venue_id' => [$user->isAdmin() ? 'nullable' : 'required', 'integer', 'exists:venues,id'],
+            'code' => ['required', 'string', 'min:3', 'max:50', 'regex:/^[A-Z0-9_-]+$/', 'unique:vouchers,code'],
+            'discount_type' => ['required', Rule::in([Voucher::TYPE_PERCENTAGE, Voucher::TYPE_FIXED])],
+            'discount_value' => ['required', 'numeric', 'gt:0', Rule::when($request->input('discount_type') === Voucher::TYPE_PERCENTAGE, ['max:100'])],
+            'min_order_amount' => ['nullable', 'numeric', 'min:0'],
+            'max_discount_amount' => ['nullable', 'numeric', 'gt:0'],
+            'quota' => ['required', 'integer', 'min:1'],
+            'starts_at' => ['nullable', 'date'],
+            'expires_at' => ['nullable', 'date', 'after:now'],
+        ], [
+            'code.unique' => 'Kode voucher sudah digunakan.',
+            'code.regex' => 'Kode voucher hanya boleh berisi huruf, angka, tanda hubung (-) dan garis bawah (_).',
+            'discount_value.max' => 'Nilai diskon persentase maksimal 100.',
+        ]);
+
+        if (! empty($validated['venue_id']) && ! $user->isAdmin()) {
+            Venue::where('owner_id', $user->id)->findOrFail($validated['venue_id']);
+        }
+
+        Voucher::create([
+            'venue_id' => $validated['venue_id'] ?? null,
+            'code' => $validated['code'],
+            'discount_type' => $validated['discount_type'],
+            'discount_value' => $validated['discount_value'],
+            'min_order_amount' => $validated['min_order_amount'] ?? 0,
+            'max_discount_amount' => $validated['max_discount_amount'] ?? null,
+            'quota' => $validated['quota'],
+            'starts_at' => $validated['starts_at'] ?? null,
+            'expires_at' => $validated['expires_at'] ?? null,
+            'is_active' => true,
+        ]);
+
+        return back()->with('success', "Voucher {$validated['code']} berhasil dibuat.");
+    }
+
+    /**
+     * Toggle a voucher active / inactive.
+     */
+    public function toggleVoucher(int $id): RedirectResponse
+    {
+        $voucher = $this->findManageableVoucher($id);
+        $voucher->update(['is_active' => ! $voucher->is_active]);
+
+        return back()->with('success', "Voucher {$voucher->code} ".($voucher->is_active ? 'diaktifkan.' : 'dinonaktifkan.'));
+    }
+
+    /**
+     * Delete a voucher that has never been used.
+     */
+    public function destroyVoucher(int $id): RedirectResponse
+    {
+        $voucher = $this->findManageableVoucher($id);
+
+        if ($voucher->used_count > 0 || $voucher->bookings()->exists()) {
+            return back()->with('error', 'Voucher sudah pernah digunakan dan tidak dapat dihapus. Nonaktifkan voucher sebagai gantinya.');
+        }
+
+        $voucher->delete();
+
+        return back()->with('success', 'Voucher berhasil dihapus.');
+    }
+
+    protected function findManageableVoucher(int $id): Voucher
+    {
+        $user = Auth::user();
+        $query = Voucher::query();
+
+        if (! $user->isAdmin()) {
+            $query->whereHas('venue', fn ($q) => $q->where('owner_id', $user->id));
+        }
+
+        return $query->findOrFail($id);
     }
 
     /**

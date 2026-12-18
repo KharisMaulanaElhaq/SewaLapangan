@@ -58,6 +58,7 @@ class VenueController extends Controller
             'slots' => ['required', 'array', 'min:1'],
             'slots.*' => ['required', 'string'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'voucher_code' => ['nullable', 'string', 'max:50'],
         ]);
 
         $court = Court::with('venue')->findOrFail($validated['court_id']);
@@ -67,7 +68,8 @@ class VenueController extends Controller
                 user: Auth::user(),
                 court: $court,
                 slotStartsUtc: $validated['slots'],
-                notes: $validated['notes'] ?? null
+                notes: $validated['notes'] ?? null,
+                voucherCode: $validated['voucher_code'] ?? null
             );
 
             return redirect()->route('booking.checkout', $booking->id)

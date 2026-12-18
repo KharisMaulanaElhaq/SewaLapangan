@@ -7,7 +7,9 @@ use App\Http\Controllers\Api\v1\CourtController;
 use App\Http\Controllers\Api\v1\PaymentWebhookController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageCourtController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageVenueController;
+use App\Http\Controllers\Api\v1\Pengelola\ManageVoucherController;
 use App\Http\Controllers\Api\v1\VenueController;
+use App\Http\Controllers\Api\v1\VoucherController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -56,6 +58,10 @@ Route::prefix('v1')->group(function () {
         Route::post('bookings', [BookingController::class, 'store']);
         Route::post('bookings/{id}/cancel', [BookingController::class, 'cancel']);
         Route::post('bookings/{id}/pay', [BookingController::class, 'pay']);
+        Route::post('bookings/{id}/pay-remaining', [BookingController::class, 'payRemaining']);
+
+        // Voucher promo validation / discount simulation before checkout
+        Route::post('vouchers/validate', [VoucherController::class, 'validateCode']);
 
         // --- Pengelola (Venue Owner) Management ---
         Route::prefix('manage')->middleware('role:pengelola,admin')->group(function () {
@@ -75,6 +81,12 @@ Route::prefix('v1')->group(function () {
 
             Route::post('blocks', [ManageCourtController::class, 'storeBlock']);
             Route::delete('blocks/{id}', [ManageCourtController::class, 'destroyBlock']);
+
+            // Voucher / Kode Promo Management
+            Route::get('vouchers', [ManageVoucherController::class, 'index']);
+            Route::post('vouchers', [ManageVoucherController::class, 'store']);
+            Route::patch('vouchers/{id}', [ManageVoucherController::class, 'update']);
+            Route::delete('vouchers/{id}', [ManageVoucherController::class, 'destroy']);
 
             // Booking Operational Status (COMPLETED / NO_SHOW)
             Route::patch('bookings/{id}/status', [ManageCourtController::class, 'updateBookingStatus']);

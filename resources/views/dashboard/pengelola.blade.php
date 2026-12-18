@@ -10,6 +10,8 @@
         showPriceModal: false,
         showAddVenueModal: false,
         showEditVenueModal: false,
+        showVoucherModal: {{ $errors->hasAny(['code', 'discount_type', 'discount_value', 'quota', 'venue_id', 'expires_at', 'min_order_amount', 'max_discount_amount']) ? 'true' : 'false' }},
+        voucherType: '{{ old('discount_type', 'percentage') }}',
         selectedCourtId: null,
         selectedCourtName: '',
         selectedVenueId: {{ $venues->first()?->id ?? 'null' }},
@@ -360,6 +362,93 @@
                 </div>
             @endforeach
         </div>
+    </div>
+
+    <!-- SECTION: KELOLA VOUCHER / KODE PROMO (Fitur 2 - KHA) -->
+    <div class="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-5" id="kelola-voucher">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+            <div>
+                <div class="flex items-center gap-2">
+                    <h3 class="text-lg font-extrabold text-slate-900">Kelola Voucher</h3>
+                    <span class="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Kode Promo</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">Buat kode promo potongan persentase atau nominal tetap dengan kuota terbatas untuk venue Anda.</p>
+            </div>
+            <button type="button" @click="showVoucherModal = true" @if($venues->isEmpty() && ! auth()->user()->isAdmin()) disabled title="Tambahkan venue terlebih dahulu" @endif
+                class="self-start sm:self-auto rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                🎟️ + Buat Voucher
+            </button>
+        </div>
+
+        @if($vouchers->isEmpty())
+            <p class="text-xs text-slate-400 italic py-6 text-center">Belum ada voucher. Buat kode promo pertama Anda untuk menarik lebih banyak penyewa.</p>
+        @else
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-xs">
+                    <thead>
+                        <tr class="text-left text-[11px] uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                            <th class="py-2 pr-4 font-bold">Kode</th>
+                            <th class="py-2 pr-4 font-bold">Berlaku Untuk</th>
+                            <th class="py-2 pr-4 font-bold">Potongan</th>
+                            <th class="py-2 pr-4 font-bold">Kuota Terpakai</th>
+                            <th class="py-2 pr-4 font-bold">Kedaluwarsa</th>
+                            <th class="py-2 pr-4 font-bold">Status</th>
+                            <th class="py-2 font-bold text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach($vouchers as $vc)
+                            <tr>
+                                <td class="py-3 pr-4 font-mono font-black text-slate-900">{{ $vc->code }}</td>
+                                <td class="py-3 pr-4 text-slate-600">{{ $vc->venue?->name ?? 'Semua Venue (Global)' }}</td>
+                                <td class="py-3 pr-4 text-slate-700">
+                                    @if($vc->discount_type === 'percentage')
+                                        {{ rtrim(rtrim(number_format($vc->discount_value, 2, ',', '.'), '0'), ',') }}%
+                                        @if($vc->max_discount_amount)
+                                            <span class="text-slate-400">(maks Rp {{ number_format($vc->max_discount_amount, 0, ',', '.') }})</span>
+                                        @endif
+                                    @else
+                                        Rp {{ number_format($vc->discount_value, 0, ',', '.') }}
+                                    @endif
+                                    @if($vc->min_order_amount > 0)
+                                        <span class="block text-[10px] text-slate-400">Min. order Rp {{ number_format($vc->min_order_amount, 0, ',', '.') }}</span>
+                                    @endif
+                                </td>
+                                <td class="py-3 pr-4 font-mono text-slate-700">{{ $vc->used_count }} / {{ $vc->quota }}</td>
+                                <td class="py-3 pr-4 text-slate-600">{{ $vc->expires_at ? $vc->expires_at->setTimezone('Asia/Jakarta')->isoFormat('D MMM Y, HH:mm') : 'Tanpa batas' }}</td>
+                                <td class="py-3 pr-4">
+                                    @if(! $vc->is_active)
+                                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">NONAKTIF</span>
+                                    @elseif($vc->isExpired())
+                                        <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">KEDALUWARSA</span>
+                                    @elseif($vc->isExhausted())
+                                        <span class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">KUOTA HABIS</span>
+                                    @else
+                                        <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">AKTIF</span>
+                                    @endif
+                                </td>
+                                <td class="py-3 text-right whitespace-nowrap">
+                                    <form action="{{ route('pengelola.voucher.toggle', $vc->id) }}" method="POST" class="inline">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-50">
+                                            {{ $vc->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                        </button>
+                                    </form>
+                                    @if($vc->used_count === 0)
+                                        <form action="{{ route('pengelola.voucher.destroy', $vc->id) }}" method="POST" class="inline" onsubmit="return confirm('Hapus voucher {{ $vc->code }}?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50">Hapus</button>
+                                        </form>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
     <!-- Today's Schedule Card -->
@@ -730,6 +819,101 @@
                     </button>
                     <button type="submit" class="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800">
                         Simpan Blokir Jadwal
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: Buat Voucher Promo (Fitur 2 - KHA) -->
+    <div x-show="showVoucherModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
+        <div @click.outside="showVoucherModal = false" class="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl space-y-4 my-8">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 class="text-base font-bold text-slate-900">Buat Voucher Promo</h3>
+                <button type="button" @click="showVoucherModal = false" class="text-slate-400 hover:text-slate-600 text-lg">&times;</button>
+            </div>
+
+            <form action="{{ route('pengelola.voucher.store') }}" method="POST" class="space-y-4">
+                @csrf
+                @if($errors->any())
+                    <div class="rounded-xl bg-rose-50 border border-rose-200 p-3 text-[11px] text-rose-700 space-y-0.5">
+                        @foreach($errors->all() as $err)
+                            <p>{{ $err }}</p>
+                        @endforeach
+                    </div>
+                @endif
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Kode Voucher</label>
+                        <input type="text" name="code" required maxlength="50" value="{{ old('code') }}" placeholder="HEMAT20"
+                            class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-mono uppercase text-slate-800 focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Berlaku di Venue</label>
+                        <select name="venue_id" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none" @if(! auth()->user()->isAdmin()) required @endif>
+                            @if(auth()->user()->isAdmin())
+                                <option value="">Semua Venue (Global)</option>
+                            @endif
+                            @foreach($venues as $v)
+                                <option value="{{ $v->id }}" @selected(old('venue_id') == $v->id)>{{ $v->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tipe Potongan</label>
+                        <select name="discount_type" x-model="voucherType" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none">
+                            <option value="percentage">Persentase (%)</option>
+                            <option value="fixed">Nominal Tetap (Rp)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1" x-text="voucherType === 'percentage' ? 'Besar Diskon (%)' : 'Besar Potongan (Rp)'">Besar Diskon</label>
+                        <input type="number" name="discount_value" required min="1" step="any" :max="voucherType === 'percentage' ? 100 : null" value="{{ old('discount_value') }}"
+                            class="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Minimal Order (Rp)</label>
+                        <input type="number" name="min_order_amount" min="0" step="1000" value="{{ old('min_order_amount', 0) }}"
+                            class="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div x-show="voucherType === 'percentage'">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Maks. Potongan (Rp)</label>
+                        <input type="number" name="max_discount_amount" min="1" step="1000" value="{{ old('max_discount_amount') }}" placeholder="Opsional" :disabled="voucherType !== 'percentage'"
+                            class="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Kuota</label>
+                        <input type="number" name="quota" required min="1" value="{{ old('quota', 50) }}"
+                            class="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Mulai</label>
+                        <input type="datetime-local" name="starts_at" value="{{ old('starts_at') }}"
+                            class="w-full rounded-xl border border-slate-200 p-2 text-xs text-slate-800 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Kedaluwarsa</label>
+                        <input type="datetime-local" name="expires_at" value="{{ old('expires_at') }}"
+                            class="w-full rounded-xl border border-slate-200 p-2 text-xs text-slate-800 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="showVoucherModal = false" class="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                        Batal
+                    </button>
+                    <button type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm">
+                        Simpan Voucher
                     </button>
                 </div>
             </form>
