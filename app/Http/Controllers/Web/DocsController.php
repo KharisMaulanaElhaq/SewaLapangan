@@ -9,6 +9,8 @@ use App\Models\Court;
 use App\Models\CourtPrice;
 use App\Models\Payment;
 use App\Models\ScheduleBlock;
+use App\Models\SparringParticipant;
+use App\Models\SparringPost;
 use App\Models\User;
 use App\Models\Venue;
 use App\Models\Voucher;
@@ -60,6 +62,10 @@ class DocsController extends Controller
             'voucher_id' => 1,
             'unique_voucher_code' => "PROMO{$rand}",
             'voucher_slot_1' => gmdate('Y-m-d\T09:00:00\Z', strtotime('+6 days')),
+            'confirmed_booking_id' => 1,
+            'sparring_id' => 1,
+            'participant_id' => 1,
+            'challenger_token' => '',
         ];
 
         try {
@@ -222,6 +228,38 @@ class DocsController extends Controller
             if ($latestBlock) {
                 $data['block_id'] = $latestBlock->id;
             }
+
+            // 8. Sparring / Open Match smart demo defaults
+            if (Schema::hasTable('sparring_posts')) {
+                $confirmedBooking = Booking::where('status', Booking::STATUS_CONFIRMED)
+                    ->whereDoesntHave('sparringPost')
+                    ->latest('id')
+                    ->first()
+                    ?? Booking::where('status', Booking::STATUS_CONFIRMED)->latest('id')->first();
+                if ($confirmedBooking) {
+                    $data['confirmed_booking_id'] = $confirmedBooking->id;
+                }
+
+                $openSparring = SparringPost::where('status', SparringPost::STATUS_OPEN)->latest('id')->first()
+                    ?? SparringPost::latest('id')->first();
+                if ($openSparring) {
+                    $data['sparring_id'] = $openSparring->id;
+                    $pendingParticipant = SparringParticipant::where('sparring_post_id', $openSparring->id)
+                        ->latest('id')
+                        ->first();
+                    if ($pendingParticipant) {
+                        $data['participant_id'] = $pendingParticipant->id;
+                    }
+                }
+
+                $challenger = User::where('role', 'penyewa')
+                    ->where('status', 'active')
+                    ->when($penyewa, fn ($q) => $q->where('id', '!=', $penyewa->id))
+                    ->first();
+                if ($challenger) {
+                    $data['challenger_token'] = $challenger->createToken('postman-auto-challenger')->plainTextToken;
+                }
+            }
         } catch (Throwable) {
             // Fallback to safe defaults when DB is unseeded in isolated tests
         }
@@ -338,6 +376,10 @@ class DocsController extends Controller
                 ['key' => 'NEW_VOUCHER_ID', 'value' => (string) $demo['voucher_id'], 'type' => 'string'],
                 ['key' => 'UNIQUE_VOUCHER_CODE', 'value' => $demo['unique_voucher_code'], 'type' => 'string'],
                 ['key' => 'VOUCHER_SLOT_1', 'value' => $demo['voucher_slot_1'], 'type' => 'string'],
+                ['key' => 'CONFIRMED_BOOKING_ID', 'value' => (string) $demo['confirmed_booking_id'], 'type' => 'string'],
+                ['key' => 'SPARRING_ID', 'value' => (string) $demo['sparring_id'], 'type' => 'string'],
+                ['key' => 'PARTICIPANT_ID', 'value' => (string) $demo['participant_id'], 'type' => 'string'],
+                ['key' => 'TOKEN_CHALLENGER', 'value' => $demo['challenger_token'], 'type' => 'string'],
             ],
             'item' => [
                 [
@@ -1246,6 +1288,132 @@ class DocsController extends Controller
                         ],
                     ],
                 ],
+                [
+                    'name' => '7. Sparring / Open Match',
+                    'item' => [
+                        [
+                            'name' => 'List Open Sparrings (Public Filter)',
+                            'request' => [
+                                'method' => 'GET',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/sparrings?sport_type=futsal&skill_level=intermediate"),
+                            ],
+                        ],
+                        [
+                            'name' => 'Get Sparring Detail',
+                            'request' => [
+                                'method' => 'GET',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/sparrings/{{SPARRING_ID}}"),
+                            ],
+                        ],
+                        [
+                            'name' => 'Create Sparring Post (Host from CONFIRMED Booking)',
+                            'event' => [
+                                [
+                                    'listen' => 'test',
+                                    'script' => [
+                                        'exec' => [
+                                            'var jsonData = pm.response.json();',
+                                            'if (jsonData && jsonData.data && jsonData.data.id) {',
+                                            '    pm.collectionVariables.set("SPARRING_ID", String(jsonData.data.id));',
+                                            '}',
+                                        ],
+                                        'type' => 'text/javascript',
+                                    ],
+                                ],
+                            ],
+                            'request' => [
+                                'method' => 'POST',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Content-Type', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/bookings/{{CONFIRMED_BOOKING_ID}}/sparring"),
+                                'body' => [
+                                    'mode' => 'raw',
+                                    'raw' => json_encode([
+                                        'title' => 'Sparring Futsal Santai 5v5',
+                                        'match_type' => 'sparring_team',
+                                        'skill_level' => 'intermediate',
+                                        'needed_slots' => 1,
+                                        'cost_per_slot' => 90000,
+                                        'description' => 'Cari 1 tim lawan fun game, patungan 50:50.',
+                                    ], JSON_PRETTY_PRINT),
+                                    'options' => ['raw' => ['language' => 'json']],
+                                ],
+                            ],
+                        ],
+                        [
+                            'name' => 'Join Sparring Match (Other Penyewa)',
+                            'event' => [
+                                [
+                                    'listen' => 'test',
+                                    'script' => [
+                                        'exec' => [
+                                            'var jsonData = pm.response.json();',
+                                            'if (jsonData && jsonData.data && jsonData.data.id) {',
+                                            '    pm.collectionVariables.set("PARTICIPANT_ID", String(jsonData.data.id));',
+                                            '}',
+                                        ],
+                                        'type' => 'text/javascript',
+                                    ],
+                                ],
+                            ],
+                            'request' => [
+                                'method' => 'POST',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Content-Type', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN_CHALLENGER}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/sparrings/{{SPARRING_ID}}/join"),
+                                'body' => [
+                                    'mode' => 'raw',
+                                    'raw' => json_encode([
+                                        'participant_name' => 'Tim Garuda Futsal',
+                                        'contact_phone' => '081234567899',
+                                        'message' => 'Siap tanding 5v5, bawa jersey warna biru.',
+                                    ], JSON_PRETTY_PRINT),
+                                    'options' => ['raw' => ['language' => 'json']],
+                                ],
+                            ],
+                        ],
+                        [
+                            'name' => 'Accept / Reject Sparring Participant (Host Atomic)',
+                            'request' => [
+                                'method' => 'PATCH',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Content-Type', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/sparrings/{{SPARRING_ID}}/participants/{{PARTICIPANT_ID}}"),
+                                'body' => [
+                                    'mode' => 'raw',
+                                    'raw' => json_encode(['status' => 'ACCEPTED'], JSON_PRETTY_PRINT),
+                                    'options' => ['raw' => ['language' => 'json']],
+                                ],
+                            ],
+                        ],
+                        [
+                            'name' => 'Close Sparring Manually (Host)',
+                            'request' => [
+                                'method' => 'PATCH',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/sparrings/{{SPARRING_ID}}/close"),
+                            ],
+                        ],
+                    ],
+                ],
                 $this->voucherAndSettlementPostmanGroup($baseUrl, $demo),
             ],
         ];
@@ -1282,7 +1450,7 @@ class DocsController extends Controller
         ];
 
         return [
-            'name' => '7. Voucher Diskon & Pelunasan Sisa DP (v1.2)',
+            'name' => '8. Voucher Diskon & Pelunasan Sisa DP (v1.2)',
             'item' => [
                 [
                     'name' => 'Validasi Kode Voucher (Simulasi Potongan)',

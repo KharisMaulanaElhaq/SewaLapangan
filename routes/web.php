@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DocsController;
 use App\Http\Controllers\Web\HomeController;
 use App\Http\Controllers\Web\NotificationController;
+use App\Http\Controllers\Web\SparringController;
 use App\Http\Controllers\Web\VenueController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +21,8 @@ use Illuminate\Support\Facades\Route;
 // Public Discovery & Documentation
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/venues/{id}', [VenueController::class, 'show'])->name('venues.show');
+Route::get('/sparrings', [SparringController::class, 'index'])->name('sparrings.index');
+Route::get('/sparrings/{id}', [SparringController::class, 'show'])->name('sparrings.show');
 Route::get('/docs', [DocsController::class, 'index'])->name('docs');
 Route::get('/docs/postman', [DocsController::class, 'postman'])->name('docs.postman');
 Route::get('/docs/openapi.yaml', [DocsController::class, 'openapi'])->name('docs.openapi');
@@ -54,6 +57,12 @@ Route::middleware('auth')->group(function () {
     // Voucher promo check (checkout) & pelunasan sisa DP (JSON, reuse API v1 logic with web session)
     Route::post('/vouchers/validate', [ApiVoucherController::class, 'validateCode'])->name('vouchers.validate');
     Route::post('/booking/{id}/pay-remaining', [ApiBookingController::class, 'payRemaining'])->name('booking.pay-remaining');
+
+    // Sparring / Open Match Actions
+    Route::post('/bookings/{id}/sparring', [SparringController::class, 'store'])->name('sparrings.store');
+    Route::post('/sparrings/{id}/join', [SparringController::class, 'join'])->name('sparrings.join');
+    Route::patch('/sparrings/{id}/participants/{pid}', [SparringController::class, 'decideParticipant'])->name('sparrings.participants.decide');
+    Route::patch('/sparrings/{id}/close', [SparringController::class, 'close'])->name('sparrings.close');
 
     // Pengelola Dashboard
     Route::prefix('dashboard/pengelola')->middleware('role:pengelola,admin')->group(function () {

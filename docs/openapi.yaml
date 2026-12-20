@@ -60,6 +60,8 @@ tags:
     description: Hak akses administrator sistem untuk memantau pengguna dan verifikasi akun mitra pengelola baru.
   - name: Notifications
     description: Inbox notifikasi in-app real-time (daftar notifikasi, unread count, dan penandaan dibaca).
+  - name: Sparrings
+    description: Fitur komunitas Sparring & Open Match (cari lawan tanding / main bareng) yang terikat pada booking CONFIRMED dengan kontrol kuota atomik.
 
 security:
   - bearerAuth: []
@@ -1462,6 +1464,258 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  # ==========================================
+  # SPARRING / OPEN MATCH (FITUR 4 - v1.2)
+  # ==========================================
+  /sparrings:
+    get:
+      tags: [Sparrings]
+      summary: Katalog bursa sparring terbuka (Publik)
+      description: Menampilkan daftar undangan sparring / open match aktif dengan dukungan filter kota, cabang olahraga, level kemampuan, tipe main, serta paginasi.
+      operationId: listSparrings
+      security: []
+      parameters:
+        - name: city
+          in: query
+          description: Filter berdasarkan nama kota venue
+          schema:
+            type: string
+            example: Jakarta Selatan
+        - name: sport_type
+          in: query
+          description: Filter cabang olahraga
+          schema:
+            type: string
+            enum: [futsal, badminton, basketball, mini_soccer, tennis]
+        - name: skill_level
+          in: query
+          description: Filter level kemampuan pemain/tim
+          schema:
+            type: string
+            enum: [beginner, intermediate, advanced, all]
+        - name: match_type
+          in: query
+          description: Filter tipe pertandingan (sparring tim atau open play individu)
+          schema:
+            type: string
+            enum: [sparring_team, open_play]
+        - name: status
+          in: query
+          description: Filter status lowongan (default OPEN; gunakan ALL untuk semua status)
+          schema:
+            type: string
+            enum: [OPEN, FULL, CLOSED, CANCELLED, ALL]
+            default: OPEN
+        - name: q
+          in: query
+          description: Kata kunci pencarian pada judul, deskripsi, atau nama venue
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Daftar undangan sparring berhasil dimuat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SparringList"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /sparrings/{id}:
+    get:
+      tags: [Sparrings]
+      summary: Detail undangan sparring (Publik)
+      description: Menampilkan detail lengkap undangan sparring, informasi venue & jadwal main, kuota terisi, serta daftar peserta yang telah diterima. Jika dipanggil oleh Host terautentikasi, menyertakan seluruh daftar pendaftar masuk.
+      operationId: getSparringDetail
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/SparringId"
+      responses:
+        "200":
+          description: Detail undangan sparring berhasil dimuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    $ref: "#/components/schemas/SparringPost"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /bookings/{id}/sparring:
+    post:
+      tags: [Sparrings]
+      summary: Buka undangan sparring dari booking CONFIRMED (Host)
+      description: Pemilik booking berstatus `CONFIRMED` yang jadwal mainnya masih di masa depan membuka undangan Sparring Tim atau Open Play (maksimal 1 post per booking).
+      operationId: createSparringPost
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SparringPostInput"
+      responses:
+        "201":
+          description: Undangan sparring berhasil dipublikasikan
+          headers:
+            Location:
+              description: URI detail undangan sparring baru
+              schema:
+                type: string
+                example: /api/v1/sparrings/1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/SparringPost"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /sparrings/{id}/join:
+    post:
+      tags: [Sparrings]
+      summary: Ajukan permintaan bergabung ke sparring (Penyewa Lain)
+      description: Penyewa lain mengajukan permintaan bergabung dengan nama tim/pemain, nomor kontak WhatsApp, dan pesan singkat. Menolak jika user adalah Host sendiri (422), sudah pernah mendaftar (409 ALREADY_JOINED), atau lowongan sudah penuh/ditutup/dibatalkan (409).
+      operationId: joinSparringPost
+      parameters:
+        - $ref: "#/components/parameters/SparringId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SparringJoinInput"
+      responses:
+        "201":
+          description: Permintaan bergabung berhasil diajukan (status PENDING)
+          headers:
+            Location:
+              description: URI detail undangan sparring
+              schema:
+                type: string
+                example: /api/v1/sparrings/1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/SparringParticipant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /sparrings/{id}/participants/{pid}:
+    patch:
+      tags: [Sparrings]
+      summary: Terima atau tolak pendaftar sparring (Host — Atomik)
+      description: Host menyetujui (`ACCEPTED`) atau menolak (`REJECTED`) permintaan peserta. Saat `ACCEPTED`, sistem menjalankan transaksi atomik dengan `lockForUpdate()`, menaikkan `filled_slots`, dan otomatis mengubah status post menjadi `FULL` saat kuota terpenuhi.
+      operationId: decideSparringParticipant
+      parameters:
+        - $ref: "#/components/parameters/SparringId"
+        - $ref: "#/components/parameters/ParticipantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SparringParticipantDecisionInput"
+      responses:
+        "200":
+          description: Keputusan atas pendaftar berhasil disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/SparringParticipant"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /sparrings/{id}/close:
+    patch:
+      tags: [Sparrings]
+      summary: Tutup lowongan sparring secara manual (Host)
+      description: Host menutup undangan sparring menjadi status `CLOSED` sebelum waktu pertandingan dimulai.
+      operationId: closeSparringPost
+      parameters:
+        - $ref: "#/components/parameters/SparringId"
+      responses:
+        "200":
+          description: Lowongan sparring berhasil ditutup
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/SparringPost"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 # ==========================================
 # REUSABLE COMPONENTS
 # ==========================================
@@ -1564,6 +1818,26 @@ components:
         type: integer
         minimum: 1
         example: 7
+
+    SparringId:
+      name: id
+      in: path
+      required: true
+      description: ID numerik unik undangan sparring / open match
+      schema:
+        type: integer
+        minimum: 1
+        example: 1
+
+    ParticipantId:
+      name: pid
+      in: path
+      required: true
+      description: ID numerik unik pendaftar sparring
+      schema:
+        type: integer
+        minimum: 1
+        example: 1
 
   responses:
     BadRequest:
@@ -2618,3 +2892,175 @@ components:
         transaction_time:
           type: string
           example: "2026-10-21 19:15:20"
+
+    # ----------------------------------------
+    # SPARRING / OPEN MATCH SCHEMAS
+    # ----------------------------------------
+    SparringPost:
+      type: object
+      required: [id, booking_id, host_user_id, title, match_type, skill_level, needed_slots, filled_slots, cost_per_slot, status]
+      properties:
+        id:
+          type: integer
+          example: 1
+        booking_id:
+          type: integer
+          example: 1
+        host_user_id:
+          type: integer
+          example: 4
+        title:
+          type: string
+          example: Sparring Futsal Santai 5v5
+        match_type:
+          type: string
+          enum: [sparring_team, open_play]
+          example: sparring_team
+        skill_level:
+          type: string
+          enum: [beginner, intermediate, advanced, all]
+          example: intermediate
+        needed_slots:
+          type: integer
+          minimum: 1
+          example: 1
+        filled_slots:
+          type: integer
+          minimum: 0
+          example: 0
+        remaining_slots:
+          type: integer
+          minimum: 0
+          example: 1
+        cost_per_slot:
+          type: number
+          format: float
+          example: 90000
+        description:
+          type: [string, "null"]
+          example: Cari 1 tim lawan futsal fun game, patungan 50:50.
+        status:
+          type: string
+          enum: [OPEN, FULL, CLOSED, CANCELLED]
+          example: OPEN
+        booking_code:
+          type: [string, "null"]
+          example: BK-20261220-DEMO1
+        accepted_participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/SparringParticipant"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    SparringPostInput:
+      type: object
+      required: [title, match_type, skill_level, needed_slots]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 150
+          example: Sparring Futsal Santai 5v5
+        match_type:
+          type: string
+          enum: [sparring_team, open_play]
+          example: sparring_team
+        skill_level:
+          type: string
+          enum: [beginner, intermediate, advanced, all]
+          example: intermediate
+        needed_slots:
+          type: integer
+          minimum: 1
+          maximum: 50
+          example: 1
+        cost_per_slot:
+          type: number
+          minimum: 0
+          example: 90000
+        description:
+          type: [string, "null"]
+          maxLength: 1000
+          example: Cari 1 tim lawan sportif di Champions Arena.
+
+    SparringParticipant:
+      type: object
+      required: [id, sparring_post_id, user_id, participant_name, status]
+      properties:
+        id:
+          type: integer
+          example: 1
+        sparring_post_id:
+          type: integer
+          example: 1
+        user_id:
+          type: integer
+          example: 5
+        participant_name:
+          type: string
+          example: Tim Garuda Futsal
+        contact_phone:
+          type: [string, "null"]
+          example: "081234567890"
+        message:
+          type: [string, "null"]
+          example: Siap tanding, bawa jersey biru.
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, REJECTED, CANCELLED]
+          example: PENDING
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+
+    SparringJoinInput:
+      type: object
+      required: [participant_name, contact_phone]
+      properties:
+        participant_name:
+          type: string
+          minLength: 2
+          maxLength: 120
+          example: Tim Garuda Futsal
+        contact_phone:
+          type: string
+          minLength: 8
+          maxLength: 30
+          example: "081234567890"
+        message:
+          type: [string, "null"]
+          maxLength: 500
+          example: Siap hadir 15 menit sebelum kick-off.
+
+    SparringParticipantDecisionInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED, REJECTED]
+          example: ACCEPTED
+
+    SparringList:
+      type: object
+      required: [status, data, links, meta]
+      properties:
+        status:
+          type: string
+          example: success
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SparringPost"
+        links:
+          $ref: "#/components/schemas/PaginationLinks"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"

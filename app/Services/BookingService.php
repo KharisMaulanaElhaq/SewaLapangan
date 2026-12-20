@@ -393,6 +393,9 @@ class BookingService
                 $this->voucherService->release($booking);
             }
 
+            // Cascade cancel any linked Sparring / Open Match invitation
+            app(SparringService::class)->cancelByBooking($booking);
+
             $this->notificationService->notifyBookingCancelled($booking);
 
             return $booking->fresh(['court.venue', 'user', 'payments']);

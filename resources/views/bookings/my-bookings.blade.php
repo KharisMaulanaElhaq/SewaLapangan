@@ -129,8 +129,13 @@
     @else
         <div class="space-y-4">
             @foreach($bookings as $b)
+                @php
+                    $firstBookingSlot = $b->bookingSlots->sortBy('slot_start')->first();
+                    $canOpenSparring = $b->isConfirmed() && ! $b->sparringPost && $firstBookingSlot && \Carbon\Carbon::parse($firstBookingSlot->slot_start)->isFuture();
+                    $pendingSparringCount = $b->sparringPost ? $b->sparringPost->participants->where('status', 'PENDING')->count() : 0;
+                @endphp
                 <div class="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-soft-sm hover:shadow-soft-md transition-all duration-300 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-6"
-                    x-data="{ showCancelModal: false }">
+                    x-data="{ showCancelModal: false, showSparringModal: false }">
                     <div class="space-y-2.5">
                         <div class="flex items-center gap-3">
                             <span class="font-mono font-black text-ink-900 text-sm tracking-wide">{{ $b->code }}</span>
@@ -218,6 +223,23 @@
                                     Batal
                                 </button>
                             @elseif($b->isConfirmed())
+                                @if($canOpenSparring)
+                                    <button type="button" @click="showSparringModal = true"
+                                        class="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm shadow-emerald-600/20 hover:from-emerald-700 hover:to-teal-700 transition min-h-[44px]">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                        </svg>
+                                        <span>Buka Sparring</span>
+                                    </button>
+                                @elseif($b->sparringPost)
+                                    <a href="{{ route('sparrings.show', $b->sparringPost->id) }}"
+                                        class="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition min-h-[44px]">
+                                        <span>Kelola Sparring ({{ $b->sparringPost->status }})</span>
+                                        @if($pendingSparringCount > 0)
+                                            <span class="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-black text-white">{{ $pendingSparringCount }}</span>
+                                        @endif
+                                    </a>
+                                @endif
                                 <a href="{{ route('booking.checkout', $b->id) }}"
                                     class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition min-h-[44px]">
                                     <span>Detail Booking</span>
@@ -234,6 +256,81 @@
                             @endif
                         </div>
                     </div>
+
+                    <!-- Buka Sparring Modal Form (Confirmed Future Bookings) -->
+                    @if($canOpenSparring)
+                        <div x-show="showSparringModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 backdrop-blur-sm p-4">
+                            <div @click.outside="showSparringModal = false" class="w-full max-w-lg rounded-3xl bg-white p-6 sm:p-7 shadow-soft-xl space-y-4 max-h-[90vh] overflow-y-auto">
+                                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                                    <div>
+                                        <h3 class="text-base font-black text-ink-900">Buka Undangan Sparring / Open Match</h3>
+                                        <span class="text-xs text-slate-500">{{ $b->court->venue->name }} — {{ $b->court->name }} ({{ $b->code }})</span>
+                                    </div>
+                                    <button type="button" @click="showSparringModal = false" class="rounded-lg p-1.5 text-slate-400 hover:text-slate-600 transition" aria-label="Tutup modal">
+                                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                                        </svg>
+                                    </button>
+                                </div>
+
+                                <form action="{{ route('sparrings.store', $b->id) }}" method="POST" class="space-y-4">
+                                    @csrf
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Judul Undangan</label>
+                                        <input type="text" name="title" required placeholder="Contoh: Sparring Futsal Santai 5v5"
+                                            class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none min-h-[44px]">
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tipe Pertandingan</label>
+                                            <select name="match_type" required class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none min-h-[44px]">
+                                                <option value="sparring_team">Sparring Tim (Cari Tim Lawan)</option>
+                                                <option value="open_play">Open Play (Main Bareng Individu)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Level Kemampuan</label>
+                                            <select name="skill_level" required class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none min-h-[44px]">
+                                                <option value="all">Semua Level</option>
+                                                <option value="beginner">Beginner</option>
+                                                <option value="intermediate">Intermediate</option>
+                                                <option value="advanced">Advanced</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Slot Dibutuhkan</label>
+                                            <input type="number" name="needed_slots" min="1" max="50" value="1" required
+                                                class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-mono text-slate-800 focus:border-emerald-500 focus:outline-none min-h-[44px]">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Patungan / Slot (Rp)</label>
+                                            <input type="number" name="cost_per_slot" min="0" step="1000" value="0"
+                                                class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs font-mono text-slate-800 focus:border-emerald-500 focus:outline-none min-h-[44px]">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Deskripsi / Catatan Tambahan</label>
+                                        <textarea name="description" rows="3" placeholder="Contoh: Bawa jersey gelap/terang, main sportif fun game..."
+                                            class="w-full rounded-2xl border border-slate-200 p-3 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"></textarea>
+                                    </div>
+
+                                    <div class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+                                        <button type="button" @click="showSparringModal = false" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 min-h-[44px]">
+                                            Batal
+                                        </button>
+                                        <button type="submit" class="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 min-h-[44px] shadow-sm shadow-emerald-600/30">
+                                            Publikasikan Sparring
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    @endif
 
                     <!-- Cancel Modal Form with venue policy calculation -->
                     <div x-show="showCancelModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 backdrop-blur-sm p-4">

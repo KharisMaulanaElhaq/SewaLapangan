@@ -79,7 +79,7 @@ class BookingController extends Controller
     public function myBookings(Request $request): View
     {
         $user = Auth::user();
-        $query = Booking::with(['court.venue', 'bookingSlots', 'payments'])
+        $query = Booking::with(['court.venue', 'bookingSlots', 'payments', 'sparringPost.participants'])
             ->where('user_id', $user->id);
 
         if ($request->filled('status')) {

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\v1\PaymentWebhookController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageCourtController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageVenueController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageVoucherController;
+use App\Http\Controllers\Api\v1\SparringController;
 use App\Http\Controllers\Api\v1\VenueController;
 use App\Http\Controllers\Api\v1\VoucherController;
 use Illuminate\Support\Facades\Route;
@@ -55,6 +56,10 @@ Route::prefix('v1')->group(function () {
         Route::match(['get', 'post'], 'courts/{id}/availability', [CourtController::class, 'availability']);
     });
 
+    // --- Public Sparring / Open Match Catalog ---
+    Route::get('sparrings', [SparringController::class, 'index']);
+    Route::get('sparrings/{id}', [SparringController::class, 'show']);
+
     // --- Payment Webhook (Public Gateway Signature Validated) ---
     Route::post('payments/webhook/{provider?}', [PaymentWebhookController::class, 'handleWebhook']);
     Route::post('payments/simulate', [PaymentWebhookController::class, 'simulate']); // Sandbox testing helper
@@ -77,6 +82,12 @@ Route::prefix('v1')->group(function () {
 
         // Voucher promo validation / discount simulation before checkout
         Route::post('vouchers/validate', [VoucherController::class, 'validateCode']);
+
+        // Sparring / Open Match Host & Participant Operations
+        Route::post('bookings/{id}/sparring', [SparringController::class, 'store']);
+        Route::post('sparrings/{id}/join', [SparringController::class, 'join']);
+        Route::patch('sparrings/{id}/participants/{pid}', [SparringController::class, 'decideParticipant']);
+        Route::patch('sparrings/{id}/close', [SparringController::class, 'close']);
 
         // --- Pengelola (Venue Owner) Management ---
         Route::prefix('manage')->middleware('role:pengelola,admin')->group(function () {

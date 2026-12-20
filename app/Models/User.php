@@ -71,4 +71,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(NotificationLog::class, 'user_id');
     }
+
+    public function hostedSparrings(): HasMany
+    {
+        return $this->hasMany(SparringPost::class, 'host_user_id');
+    }
+
+    public function sparringParticipations(): HasMany
+    {
+        return $this->hasMany(SparringParticipant::class, 'user_id');
+    }
 }
