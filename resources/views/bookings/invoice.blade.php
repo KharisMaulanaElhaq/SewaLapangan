@@ -331,14 +331,34 @@
                         <span class="font-mono font-bold text-slate-900">Rp {{ number_format($booking->total_price, 0, ',', '.') }}</span>
                     </div>
 
+                    @if($booking->discount_amount > 0)
+                        <div class="flex justify-between text-rose-600">
+                            <span>Potongan Voucher{{ $booking->voucher ? ' ('.$booking->voucher->code.')' : '' }}</span>
+                            <span class="font-mono font-bold">- Rp {{ number_format($booking->discount_amount, 0, ',', '.') }}</span>
+                        </div>
+                        <div class="flex justify-between text-slate-600">
+                            <span>Total Tagihan Bersih</span>
+                            <span class="font-mono font-bold text-slate-900">Rp {{ number_format($booking->netTotal(), 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+
                     <div class="flex justify-between items-center text-emerald-800 font-bold border-t border-slate-200/80 pt-2.5">
                         <span>Tagihan Uang Muka / DP ({{ $booking->court->venue->dp_percent }}%)</span>
                         <span class="font-mono text-base font-black text-emerald-600">Rp {{ number_format($booking->dp_amount, 0, ',', '.') }}</span>
                     </div>
 
                     <div class="flex justify-between text-slate-600 border-t border-slate-200/80 pt-2.5">
-                        <span>Sisa Pelunasan di Lokasi Venue</span>
-                        <span class="font-mono font-bold text-slate-900">Rp {{ number_format(max(0, $booking->total_price - $booking->dp_amount), 0, ',', '.') }}</span>
+                        <span>Sudah Dibayar</span>
+                        <span class="font-mono font-bold text-slate-900">Rp {{ number_format($booking->paid_amount, 0, ',', '.') }}</span>
+                    </div>
+
+                    <div class="flex justify-between text-slate-600">
+                        <span>Sisa Pelunasan</span>
+                        @if($booking->isFullyPaid())
+                            <span class="font-mono font-black text-emerald-700">LUNAS</span>
+                        @else
+                            <span class="font-mono font-bold text-slate-900">Rp {{ number_format($booking->isPendingPayment() ? max(0, $booking->netTotal() - $booking->dp_amount) : $booking->remainingAmount(), 0, ',', '.') }}</span>
+                        @endif
                     </div>
 
                     @if($booking->refund_amount > 0)

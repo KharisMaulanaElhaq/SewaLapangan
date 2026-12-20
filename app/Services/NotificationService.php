@@ -66,6 +66,31 @@ class NotificationService
     }
 
     /**
+     * Send notification when the remaining balance (pelunasan sisa DP) is settled.
+     */
+    public function notifySettlementSuccess(Booking $booking, float $amount): void
+    {
+        $booking->loadMissing(['user', 'court.venue.owner']);
+        $owner = $booking->court->venue->owner;
+
+        $this->createLog(
+            userId: $booking->user_id,
+            type: 'settlement_success',
+            title: "Pelunasan Berhasil: {$booking->code}",
+            message: 'Pelunasan sisa tagihan sebesar Rp '.number_format($amount, 0, ',', '.').' telah kami terima. Booking Anda kini berstatus LUNAS.'
+        );
+
+        if ($owner) {
+            $this->createLog(
+                userId: $owner->id,
+                type: 'settlement_pengelola',
+                title: "Pelunasan Diterima: {$booking->code}",
+                message: 'Pelanggan telah melunasi sisa tagihan Rp '.number_format($amount, 0, ',', '.')." untuk pemesanan {$booking->code} ({$booking->court->name})."
+            );
+        }
+    }
+
+    /**
      * Send notification when booking expired without payment.
      */
     public function notifyBookingExpired(Booking $booking): void

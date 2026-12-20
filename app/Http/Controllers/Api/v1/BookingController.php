@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\v1;
 
 use App\Exceptions\PaymentNotAllowedException;
+use App\Exceptions\SettlementNotAllowedException;
+use App\Exceptions\VoucherException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CancelBookingRequest;
 use App\Http\Requests\CreateBookingRequest;
@@ -80,7 +82,7 @@ class BookingController extends Controller
         }
 
         $user = $request->user();
-        $query = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user']);
+        $query = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user', 'voucher']);
 
         if ($user->isAdmin()) {
             // Admin sees all bookings
@@ -178,7 +180,7 @@ class BookingController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $booking = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user'])->find($id);
+        $booking = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user', 'voucher'])->find($id);
 
         if (! $booking) {
             return response()->json([
@@ -216,14 +218,24 @@ class BookingController extends Controller
                 user: $user,
                 court: $court,
                 slotStartsUtc: $request->slots,
-                notes: $request->notes
+                notes: $request->notes,
+                voucherCode: $request->input('voucher_code')
             );
 
             return response()->json([
                 'status' => 'success',
                 'message' => 'Booking berhasil dibuat. Slot Anda telah di-HOLD selama 15 menit. Silakan segera selesaikan pembayaran DP.',
-                'data' => new BookingResource($booking),
+                'data' => new BookingResource($booking->load('voucher')),
             ], 201)->header('Location', '/api/v1/bookings/'.$booking->id);
+        } catch (VoucherException $e) {
+            // 404 code unknown is reported as 422 on checkout: the booking payload itself is invalid
+            $statusCode = $e->httpStatus === 409 ? 409 : 422;
+
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+                'code' => $e->errorCode,
+            ], $statusCode);
         } catch (Exception $e) {
             $isConflict = str_contains($e->getMessage(), 'sedang dalam proses')
                 || str_contains($e->getMessage(), 'sudah terisi')
@@ -290,6 +302,53 @@ class BookingController extends Controller
             }
 
             return response()->json($payload, $statusCode);
+        }
+    }
+
+    /**
+     * Generate Midtrans Snap token for the remaining balance / pelunasan sisa DP
+     * (POST /api/v1/bookings/{id}/pay-remaining). Returns 201 with the LUNAS payment.
+     */
+    public function payRemaining(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+        $booking = Booking::with('court.venue')->find($id);
+
+        if (! $booking) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Transaksi booking tidak ditemukan.',
+                'code' => 'RESOURCE_NOT_FOUND',
+            ], 404);
+        }
+
+        if ($booking->user_id !== $user->id && ! $user->isAdmin()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Anda tidak memiliki hak akses untuk melunasi booking ini.',
+                'code' => 'FORBIDDEN_ACCESS',
+            ], 403);
+        }
+
+        try {
+            $result = $this->midtransService->createSettlementTransaction($booking);
+            $payment = $result['payment'];
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Token Midtrans Snap untuk pelunasan sisa pembayaran berhasil dibuat.',
+                'snap_token' => $payment->snap_token,
+                'redirect_url' => $payment->snap_redirect_url,
+                'order_id' => $payment->order_id,
+                'amount' => (float) $payment->amount,
+                'data' => new PaymentResource($payment),
+            ], 201)->header('Location', '/api/v1/bookings/'.$booking->id);
+        } catch (SettlementNotAllowedException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+                'code' => 'SETTLEMENT_NOT_ALLOWED',
+            ], 409);
         }
     }
 

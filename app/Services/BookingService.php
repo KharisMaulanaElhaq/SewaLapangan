@@ -16,7 +16,8 @@ use Illuminate\Support\Str;
 class BookingService
 {
     public function __construct(
-        protected NotificationService $notificationService
+        protected NotificationService $notificationService,
+        protected VoucherService $voucherService
     ) {}
 
     /**
@@ -188,7 +189,7 @@ class BookingService
      * 2. DB Transaction with lockForUpdate
      * 3. DB Unique index constraint on (court_id, slot_start)
      */
-    public function createBooking(User $user, Court $court, array $slotStartsUtc, ?string $notes = null): Booking
+    public function createBooking(User $user, Court $court, array $slotStartsUtc, ?string $notes = null, ?string $voucherCode = null): Booking
     {
         if (empty($slotStartsUtc)) {
             throw new Exception('Minimal satu slot harus dipilih untuk booking.');
@@ -228,7 +229,7 @@ class BookingService
         }
 
         try {
-            return DB::transaction(function () use ($user, $court, $venue, $slotStartsUtc, $notes) {
+            return DB::transaction(function () use ($user, $court, $venue, $slotStartsUtc, $notes, $voucherCode) {
                 // 2. Lock court record to synchronize writes
                 Court::where('id', $court->id)->lockForUpdate()->first();
 
@@ -290,9 +291,18 @@ class BookingService
                     ];
                 }
 
-                // DP calculation based on venue dp_percent
-                $dpPercent = max(10, min(100, (int) $venue->dp_percent));
-                $dpAmount = round(($totalPrice * $dpPercent) / 100, 2);
+                // Optional voucher: atomic redemption (row lockForUpdate + used_count < quota)
+                $voucher = null;
+                $discountAmount = 0.0;
+                if ($voucherCode !== null && trim($voucherCode) !== '') {
+                    $redeemed = $this->voucherService->redeem($voucherCode, $venue->id, (float) $totalPrice);
+                    $voucher = $redeemed['voucher'];
+                    $discountAmount = $redeemed['discount_amount'];
+                }
+
+                // DP calculation on net total (total_price - discount) based on venue dp_percent
+                $netTotal = round($totalPrice - $discountAmount, 2);
+                $dpAmount = VoucherService::calculateDp($netTotal, (int) $venue->dp_percent);
 
                 // Booking code generation
                 $bookingCode = 'BK-'.date('Ymd').'-'.strtoupper(Str::random(5));
@@ -302,8 +312,12 @@ class BookingService
                     'code' => $bookingCode,
                     'user_id' => $user->id,
                     'court_id' => $court->id,
+                    'voucher_id' => $voucher?->id,
                     'total_price' => $totalPrice,
+                    'discount_amount' => $discountAmount,
                     'dp_amount' => $dpAmount,
+                    'paid_amount' => 0,
+                    'payment_status' => Booking::PAYMENT_UNPAID,
                     'status' => Booking::STATUS_PENDING_PAYMENT,
                     'expires_at' => Carbon::now()->addMinutes(15),
                     'cancel_free_hours_snapshot' => $venue->cancel_free_hours,
@@ -349,6 +363,7 @@ class BookingService
         }
 
         return DB::transaction(function () use ($booking, $reason) {
+            $wasUnpaid = $booking->status === Booking::STATUS_PENDING_PAYMENT;
             $earliestSlot = $booking->bookingSlots()->orderBy('slot_start', 'asc')->first();
             $refundAmount = 0;
 
@@ -372,6 +387,11 @@ class BookingService
 
             // Release slots so other users can book them
             BookingSlot::where('booking_id', $booking->id)->delete();
+
+            // Unpaid bookings never consumed the promo: return the voucher quota
+            if ($wasUnpaid) {
+                $this->voucherService->release($booking);
+            }
 
             $this->notificationService->notifyBookingCancelled($booking);
 
@@ -412,6 +432,8 @@ class BookingService
                 $booking->update(['status' => Booking::STATUS_EXPIRED]);
                 // Delete slots so they are free for other bookers
                 BookingSlot::where('booking_id', $booking->id)->delete();
+                // Return voucher quota (decrement used_count) for expired bookings
+                $this->voucherService->release($booking);
                 $this->notificationService->notifyBookingExpired($booking);
             });
             $count++;

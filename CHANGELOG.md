@@ -6,6 +6,23 @@ Format berkas ini mengacu pada [Keep a Changelog](https://keepachangelog.com/id/
 
 ---
 
+## [Unreleased] - v1.2.0 (Fitur 2 · KHA)
+
+### ✨ Fitur Baru (Added)
+- **Kode Promo / Voucher Diskon:**
+  - Tabel baru `vouchers` (persentase atau nominal tetap, minimal order, maksimal potongan, kuota, masa berlaku, voucher venue atau global).
+  - `POST /api/v1/vouchers/validate` untuk simulasi potongan sebelum checkout (200, 404 `VOUCHER_NOT_FOUND`, 409 `VOUCHER_EXHAUSTED`/`VOUCHER_EXPIRED`, 422).
+  - Atribut opsional `voucher_code` pada `POST /api/v1/bookings`. Kuota dikunci atomik (`lockForUpdate` + `used_count < quota`) di dalam transaksi booking dan dikembalikan otomatis bila booking `EXPIRED` atau dibatalkan sebelum bayar.
+  - `GET|POST /api/v1/manage/vouchers` dan `PATCH|DELETE /api/v1/manage/vouchers/{id}` untuk pengelola/admin (hapus ditolak 409 `VOUCHER_IN_USE` bila sudah terpakai).
+- **Pelunasan Sisa DP (Full Settlement):**
+  - Kolom additive `bookings.voucher_id`, `discount_amount`, `paid_amount`, `payment_status` (`UNPAID` | `DP_PAID` | `FULLY_PAID`), dengan backfill dari pembayaran yang sudah settlement.
+  - `POST /api/v1/bookings/{id}/pay-remaining` menerbitkan Snap Token `Payment::TYPE_LUNAS` sebesar `net_total - paid_amount` (409 `SETTLEMENT_NOT_ALLOWED` bila belum DP / sudah lunas).
+  - Webhook Midtrans (SHA-512) merekonsiliasi `paid_amount` dan mengubah `payment_status` menjadi `FULLY_PAID`, plus notifikasi pelunasan untuk penyewa dan pengelola.
+- **Web UI:** input kode promo + tombol *Pakai* di ringkasan booking, rincian potongan di checkout/invoice/Booking Saya, tombol *Bayar Pelunasan Sisa via Midtrans* di halaman detail booking, dan seksi **Kelola Voucher** di dashboard pengelola.
+- **Dokumentasi & Pengujian:** endpoint baru di `docs/openapi.yaml` dan grup Postman `7. Voucher Diskon & Pelunasan Sisa DP`, seeder voucher demo (`HEMAT10`, `SPORTVENUE20K`), serta `VoucherAndSettlementTest` (9 test).
+
+---
+
 ## [1.1.0] - 2026-11-09
 
 ### ✨ Fitur Baru (Added)

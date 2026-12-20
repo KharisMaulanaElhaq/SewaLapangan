@@ -24,12 +24,22 @@ class Booking extends Model
 
     public const STATUS_NO_SHOW = 'NO_SHOW';
 
+    public const PAYMENT_UNPAID = 'UNPAID';
+
+    public const PAYMENT_DP_PAID = 'DP_PAID';
+
+    public const PAYMENT_FULLY_PAID = 'FULLY_PAID';
+
     protected $fillable = [
         'code',
         'user_id',
         'court_id',
+        'voucher_id',
         'total_price',
+        'discount_amount',
         'dp_amount',
+        'paid_amount',
+        'payment_status',
         'status',
         'expires_at',
         'cancel_free_hours_snapshot',
@@ -45,6 +55,8 @@ class Booking extends Model
         return [
             'total_price' => 'decimal:2',
             'dp_amount' => 'decimal:2',
+            'discount_amount' => 'decimal:2',
+            'paid_amount' => 'decimal:2',
             'refund_amount' => 'decimal:2',
             'expires_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -61,6 +73,42 @@ class Booking extends Model
     public function court(): BelongsTo
     {
         return $this->belongsTo(Court::class, 'court_id');
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class, 'voucher_id');
+    }
+
+    /**
+     * Net bill after voucher discount (total_price - discount_amount).
+     */
+    public function netTotal(): float
+    {
+        return round((float) $this->total_price - (float) $this->discount_amount, 2);
+    }
+
+    /**
+     * Remaining bill to settle (net_total - paid_amount), never negative.
+     */
+    public function remainingAmount(): float
+    {
+        return max(0, round($this->netTotal() - (float) $this->paid_amount, 2));
+    }
+
+    public function isFullyPaid(): bool
+    {
+        return $this->payment_status === self::PAYMENT_FULLY_PAID;
+    }
+
+    /**
+     * Whether the customer may pay the remaining balance via Midtrans (pelunasan sisa DP).
+     */
+    public function canPayRemaining(): bool
+    {
+        return $this->status === self::STATUS_CONFIRMED
+            && $this->payment_status === self::PAYMENT_DP_PAID
+            && $this->remainingAmount() > 0;
     }
 
     public function bookingSlots(): HasMany

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\InvalidWebhookSignatureException;
 use App\Exceptions\PaymentNotAllowedException;
+use App\Exceptions\SettlementNotAllowedException;
 use App\Models\Booking;
 use App\Models\Payment;
 use App\Models\WebhookLog;
@@ -56,6 +57,7 @@ class MidtransService
         // Check for existing pending payment with token
         $existingPayment = Payment::where('booking_id', $booking->id)
             ->where('status', Payment::STATUS_PENDING)
+            ->where('type', $type)
             ->whereNotNull('snap_token')
             ->first();
 
@@ -90,25 +92,7 @@ class MidtransService
             ],
         ];
 
-        $snapToken = null;
-        $redirectUrl = null;
-
-        // Try getting token from Midtrans Snap API
-        try {
-            if (str_starts_with(Config::$serverKey, 'SB-Mid-server-') && strlen(Config::$serverKey) > 25 && ! str_contains(Config::$serverKey, 'demo-key')) {
-                $snapResponse = Snap::createTransaction($params);
-                $snapToken = $snapResponse->token;
-                $redirectUrl = $snapResponse->redirect_url;
-            } else {
-                // High fidelity sandbox simulation token for immediate dev/test
-                $snapToken = 'snap-mock-'.md5($orderId.time());
-                $redirectUrl = "https://app.sandbox.midtrans.com/snap/v2/vtweb/{$snapToken}";
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Midtrans API call fallback: '.$e->getMessage());
-            $snapToken = 'snap-sim-'.md5($orderId.time());
-            $redirectUrl = "https://app.sandbox.midtrans.com/snap/v2/vtweb/{$snapToken}";
-        }
+        [$snapToken, $redirectUrl] = $this->requestSnapToken($params, $orderId);
 
         return Payment::create([
             'booking_id' => $booking->id,
@@ -120,6 +104,113 @@ class MidtransService
             'snap_redirect_url' => $redirectUrl,
             'raw_payload' => $params,
         ]);
+    }
+
+    /**
+     * Create Snap Transaction for the remaining balance (pelunasan sisa DP / Payment::TYPE_LUNAS).
+     * Only CONFIRMED bookings whose DP is paid and still have net_total - paid_amount > 0 are allowed.
+     *
+     * @return array{payment: Payment, created: bool}
+     *
+     * @throws SettlementNotAllowedException
+     */
+    public function createSettlementTransaction(Booking $booking): array
+    {
+        if ($booking->status !== Booking::STATUS_CONFIRMED) {
+            throw new SettlementNotAllowedException('Pelunasan hanya dapat dilakukan untuk booking berstatus CONFIRMED.');
+        }
+
+        if ($booking->payment_status === Booking::PAYMENT_FULLY_PAID || $booking->remainingAmount() <= 0) {
+            throw new SettlementNotAllowedException('Booking ini sudah lunas, tidak ada sisa tagihan.');
+        }
+
+        if ($booking->payment_status !== Booking::PAYMENT_DP_PAID) {
+            throw new SettlementNotAllowedException('Pembayaran DP belum diterima, pelunasan belum dapat dilakukan.');
+        }
+
+        $remaining = $booking->remainingAmount();
+
+        // Reuse an outstanding settlement token for the same amount (idempotent re-click)
+        $existingPayment = Payment::where('booking_id', $booking->id)
+            ->where('type', Payment::TYPE_LUNAS)
+            ->where('status', Payment::STATUS_PENDING)
+            ->whereNotNull('snap_token')
+            ->latest('id')
+            ->first();
+
+        if ($existingPayment && (float) $existingPayment->amount === (float) $remaining) {
+            return ['payment' => $existingPayment, 'created' => false];
+        }
+
+        $booking->loadMissing(['user', 'court.venue']);
+        $user = $booking->user;
+        $venue = $booking->court->venue;
+
+        $orderId = 'PAY-'.$booking->code.'-LUNAS-'.time();
+
+        $params = [
+            'transaction_details' => [
+                'order_id' => $orderId,
+                'gross_amount' => (int) round($remaining),
+            ],
+            'customer_details' => [
+                'first_name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone ?: '08123456789',
+            ],
+            'item_details' => [
+                [
+                    'id' => 'LUNAS-'.$booking->id,
+                    'price' => (int) round($remaining),
+                    'quantity' => 1,
+                    'name' => "Pelunasan Booking {$booking->court->name} ({$venue->name})",
+                ],
+            ],
+            'expiry' => [
+                'start_time' => Carbon::now()->format('Y-m-d H:i:s O'),
+                'unit' => 'hour',
+                'duration' => 24,
+            ],
+        ];
+
+        [$snapToken, $redirectUrl] = $this->requestSnapToken($params, $orderId);
+
+        $payment = Payment::create([
+            'booking_id' => $booking->id,
+            'order_id' => $orderId,
+            'type' => Payment::TYPE_LUNAS,
+            'amount' => $remaining,
+            'status' => Payment::STATUS_PENDING,
+            'snap_token' => $snapToken,
+            'snap_redirect_url' => $redirectUrl,
+            'raw_payload' => $params,
+        ]);
+
+        return ['payment' => $payment, 'created' => true];
+    }
+
+    /**
+     * Request a Snap token from Midtrans, or a sandbox simulation token when no real sandbox key is configured.
+     *
+     * @return array{0: string, 1: string}
+     */
+    protected function requestSnapToken(array $params, string $orderId): array
+    {
+        try {
+            if (str_starts_with(Config::$serverKey, 'SB-Mid-server-') && strlen(Config::$serverKey) > 25 && ! str_contains(Config::$serverKey, 'demo-key')) {
+                $snapResponse = Snap::createTransaction($params);
+
+                return [$snapResponse->token, $snapResponse->redirect_url];
+            }
+
+            // High fidelity sandbox simulation token for immediate dev/test
+            $snapToken = 'snap-mock-'.md5($orderId.time());
+        } catch (\Throwable $e) {
+            Log::warning('Midtrans API call fallback: '.$e->getMessage());
+            $snapToken = 'snap-sim-'.md5($orderId.time());
+        }
+
+        return [$snapToken, "https://app.sandbox.midtrans.com/snap/v2/vtweb/{$snapToken}"];
     }
 
     /**
@@ -234,6 +325,16 @@ class MidtransService
                     'raw_payload' => $payload,
                 ]);
 
+                // Reconcile paid_amount & payment_status (UNPAID -> DP_PAID -> FULLY_PAID)
+                if ($booking) {
+                    $paidAmount = round((float) $booking->paid_amount + (float) $payment->amount, 2);
+                    $booking->paid_amount = $paidAmount;
+                    $booking->payment_status = $paidAmount >= $booking->netTotal()
+                        ? Booking::PAYMENT_FULLY_PAID
+                        : Booking::PAYMENT_DP_PAID;
+                    $booking->save();
+                }
+
                 // Update booking status to CONFIRMED
                 if ($booking && $booking->status === Booking::STATUS_PENDING_PAYMENT) {
                     $booking->update([
@@ -241,6 +342,8 @@ class MidtransService
                     ]);
 
                     $this->notificationService->notifyPaymentSuccess($booking);
+                } elseif ($booking && $payment->type === Payment::TYPE_LUNAS) {
+                    $this->notificationService->notifySettlementSuccess($booking, (float) $payment->amount);
                 }
             }
 
@@ -278,6 +381,11 @@ class MidtransService
         $totalDpRevenue = (float) (clone $paymentsQuery)
             ->where('status', Payment::STATUS_SETTLEMENT)
             ->where('type', Payment::TYPE_DP)
+            ->sum('amount');
+
+        $totalLunasRevenue = (float) (clone $paymentsQuery)
+            ->where('status', Payment::STATUS_SETTLEMENT)
+            ->where('type', Payment::TYPE_LUNAS)
             ->sum('amount');
 
         $totalRevenue = (float) (clone $paymentsQuery)
@@ -320,6 +428,7 @@ class MidtransService
 
         return [
             'total_dp_revenue' => $totalDpRevenue,
+            'total_lunas_revenue' => $totalLunasRevenue,
             'total_revenue' => $totalRevenue,
             'settlement_count' => $settlementCount,
             'pending_count' => $pendingCount,

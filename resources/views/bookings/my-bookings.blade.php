@@ -187,7 +187,12 @@
                         <div class="text-left md:text-right">
                             <span class="text-[11px] text-slate-400 block font-medium">Total DP</span>
                             <span class="text-xl font-black font-mono text-emerald-600 leading-tight">Rp {{ number_format($b->dp_amount, 0, ',', '.') }}</span>
-                            <span class="text-[11px] text-slate-500 block font-medium">Total Sewa: Rp {{ number_format($b->total_price, 0, ',', '.') }}</span>
+                            <span class="text-[11px] text-slate-500 block font-medium">Total Sewa: Rp {{ number_format($b->netTotal(), 0, ',', '.') }}@if($b->discount_amount > 0) <span class="text-rose-600">(hemat Rp {{ number_format($b->discount_amount, 0, ',', '.') }})</span>@endif</span>
+                            @if($b->isFullyPaid())
+                                <span class="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800 border border-emerald-200">LUNAS</span>
+                            @elseif($b->canPayRemaining())
+                                <a href="{{ route('booking.checkout', $b->id) }}" class="mt-1 inline-block text-[11px] font-bold text-emerald-700 hover:underline">Bayar pelunasan sisa Rp {{ number_format($b->remainingAmount(), 0, ',', '.') }} &rarr;</a>
+                            @endif
                         </div>
 
                         <!-- Action Buttons Hierarchy: Primary / Secondary / Danger -->

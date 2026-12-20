@@ -303,19 +303,52 @@
                     </div>
                 </div>
 
+                <!-- Voucher / Kode Promo (Fitur 2 - KHA) -->
+                @auth
+                    <div class="border-t border-slate-100 pt-4 space-y-2">
+                        <label for="voucherCodeInput" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Kode Promo</label>
+                        <div class="flex gap-2">
+                            <input id="voucherCodeInput" type="text" x-model="voucherCode" @keydown.enter.prevent="applyVoucher()"
+                                placeholder="Masukkan kode voucher" maxlength="50"
+                                class="flex-1 min-w-0 rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono uppercase text-slate-800 focus:border-emerald-500 focus:outline-none min-h-[40px]">
+                            <button type="button" @click="applyVoucher()"
+                                :disabled="selectedSlots.length === 0 || !voucherCode.trim() || voucherLoading"
+                                class="rounded-xl bg-ink-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 transition min-h-[40px] disabled:opacity-50 disabled:cursor-not-allowed">
+                                <span x-text="voucherLoading ? '...' : 'Pakai'"></span>
+                            </button>
+                        </div>
+                        <template x-if="voucher">
+                            <div class="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-900">
+                                <span>Voucher <strong class="font-mono" x-text="voucher.code"></strong> terpasang</span>
+                                <button type="button" @click="removeVoucher()" class="font-bold text-rose-600 hover:text-rose-700">Hapus</button>
+                            </div>
+                        </template>
+                        <p x-show="voucherError" x-cloak class="text-[11px] font-semibold text-rose-600" x-text="voucherError"></p>
+                        <p x-show="selectedSlots.length === 0" class="text-[11px] text-slate-400">Pilih slot terlebih dahulu untuk memakai kode promo.</p>
+                    </div>
+                @endauth
+
                 <!-- Price & DP Breakdown -->
                 <div class="border-t border-slate-100 pt-4 space-y-2 text-xs">
                     <div class="flex justify-between items-center">
                         <span class="text-slate-500">Total Biaya Sewa:</span>
                         <span class="font-bold text-ink-900 font-mono text-sm" x-text="'Rp ' + Number(totalPrice).toLocaleString('id-ID')"></span>
                     </div>
+                    <div class="flex justify-between items-center text-rose-600" x-show="discountAmount > 0" x-cloak>
+                        <span class="font-semibold">Potongan Voucher:</span>
+                        <span class="font-bold font-mono" x-text="'- Rp ' + Number(discountAmount).toLocaleString('id-ID')"></span>
+                    </div>
+                    <div class="flex justify-between items-center" x-show="discountAmount > 0" x-cloak>
+                        <span class="text-slate-500">Total Setelah Diskon:</span>
+                        <span class="font-bold text-ink-900 font-mono text-sm" x-text="'Rp ' + Number(netTotal).toLocaleString('id-ID')"></span>
+                    </div>
                     <div class="flex justify-between items-center text-emerald-700">
                         <span class="font-bold">DP Di Muka ({{ $venue->dp_percent }}%):</span>
                         <span class="font-black font-mono text-base" x-text="'Rp ' + Number(dpAmount).toLocaleString('id-ID')"></span>
                     </div>
                     <div class="flex justify-between items-center text-slate-400 text-[11px]">
-                        <span>Sisa Pelunasan di Lokasi:</span>
-                        <span class="font-mono" x-text="'Rp ' + Number(totalPrice - dpAmount).toLocaleString('id-ID')"></span>
+                        <span>Sisa Pelunasan (Online / di Lokasi):</span>
+                        <span class="font-mono" x-text="'Rp ' + Number(netTotal - dpAmount).toLocaleString('id-ID')"></span>
                     </div>
                 </div>
 
@@ -327,6 +360,7 @@
                     <template x-for="slot in selectedSlots" :key="slot.start">
                         <input type="hidden" name="slots[]" :value="slot.start">
                     </template>
+                    <input type="hidden" name="voucher_code" :value="voucher ? voucher.code : ''">
 
                     <div class="mb-4">
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Catatan Tambahan (Opsional)</label>
@@ -415,8 +449,76 @@
                 return this.selectedSlots.reduce((sum, s) => sum + Number(s.price), 0);
             },
 
+            voucherCode: '',
+            voucher: null,
+            voucherError: '',
+            voucherLoading: false,
+
+            get discountAmount() {
+                return this.voucher ? Number(this.voucher.discount_amount) : 0;
+            },
+
+            get netTotal() {
+                return Math.max(0, this.totalPrice - this.discountAmount);
+            },
+
             get dpAmount() {
-                return Math.round((this.totalPrice * this.dpPercent) / 100);
+                return Math.round((this.netTotal * this.dpPercent) / 100);
+            },
+
+            async applyVoucher() {
+                this.voucherError = '';
+                if (this.selectedSlots.length === 0 || !this.voucherCode.trim()) {
+                    return;
+                }
+
+                this.voucherLoading = true;
+                try {
+                    const res = await fetch("{{ route('vouchers.validate') }}", {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                        },
+                        body: JSON.stringify({
+                            code: this.voucherCode.trim(),
+                            court_id: {{ $selectedCourt?->id ?? 'null' }},
+                            slots: this.selectedSlots.map(s => s.start)
+                        })
+                    });
+                    const data = await res.json();
+
+                    if (res.ok && data.status === 'success') {
+                        this.voucher = data.data;
+                    } else {
+                        this.voucher = null;
+                        this.voucherError = data.message || 'Kode voucher tidak dapat digunakan.';
+                    }
+                } catch (e) {
+                    this.voucher = null;
+                    this.voucherError = 'Gagal memeriksa voucher. Coba lagi.';
+                } finally {
+                    this.voucherLoading = false;
+                }
+            },
+
+            removeVoucher() {
+                this.voucher = null;
+                this.voucherError = '';
+            },
+
+            // Selected slots changed: re-validate an applied voucher against the new total
+            refreshVoucher() {
+                if (!this.voucher) {
+                    return;
+                }
+                if (this.selectedSlots.length === 0) {
+                    this.removeVoucher();
+                    return;
+                }
+                this.voucherCode = this.voucher.code;
+                this.applyVoucher();
             },
 
             isSelected(startIso) {
@@ -430,11 +532,13 @@
                     this.selectedSlots.push({ start: startIso, price: price, label: label });
                     // Sort slots chronologically
                     this.selectedSlots.sort((a, b) => new Date(a.start) - new Date(b.start));
+                    this.refreshVoucher();
                 }
             },
 
             removeSlot(startIso) {
                 this.selectedSlots = this.selectedSlots.filter(s => s.start !== startIso);
+                this.refreshVoucher();
             },
 
             changeDate(newDate) {
