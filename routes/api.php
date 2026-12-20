@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\v1\CourtController;
 use App\Http\Controllers\Api\v1\PaymentWebhookController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageCourtController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageVenueController;
+use App\Http\Controllers\Api\v1\SparringController;
 use App\Http\Controllers\Api\v1\VenueController;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +44,10 @@ Route::prefix('v1')->group(function () {
     Route::get('venues/{id}', [VenueController::class, 'show']);
     Route::match(['get', 'post'], 'courts/{id}/availability', [CourtController::class, 'availability']);
 
+    // --- Public Sparring / Open Match Catalog ---
+    Route::get('sparrings', [SparringController::class, 'index']);
+    Route::get('sparrings/{id}', [SparringController::class, 'show']);
+
     // --- Payment Webhook (Public Gateway Signature Validated) ---
     Route::post('payments/webhook/{provider?}', [PaymentWebhookController::class, 'handleWebhook']);
     Route::post('payments/simulate', [PaymentWebhookController::class, 'simulate']); // Sandbox testing helper
@@ -56,6 +61,12 @@ Route::prefix('v1')->group(function () {
         Route::post('bookings', [BookingController::class, 'store']);
         Route::post('bookings/{id}/cancel', [BookingController::class, 'cancel']);
         Route::post('bookings/{id}/pay', [BookingController::class, 'pay']);
+
+        // Sparring / Open Match Host & Participant Operations
+        Route::post('bookings/{id}/sparring', [SparringController::class, 'store']);
+        Route::post('sparrings/{id}/join', [SparringController::class, 'join']);
+        Route::patch('sparrings/{id}/participants/{pid}', [SparringController::class, 'decideParticipant']);
+        Route::patch('sparrings/{id}/close', [SparringController::class, 'close']);
 
         // --- Pengelola (Venue Owner) Management ---
         Route::prefix('manage')->middleware('role:pengelola,admin')->group(function () {

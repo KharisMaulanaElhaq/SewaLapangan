@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Booking;
 use App\Models\NotificationLog;
+use App\Models\SparringParticipant;
+use App\Models\SparringPost;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
@@ -95,6 +97,50 @@ class NotificationService
             type: 'booking_cancelled',
             title: "Booking Dibatalkan: {$booking->code}",
             message: $msg
+        );
+    }
+
+    /**
+     * Send notification to Host when a new participant requests to join a sparring post.
+     */
+    public function notifySparringJoinRequested(SparringPost $post, SparringParticipant $participant): void
+    {
+        $this->createLog(
+            userId: $post->host_user_id,
+            type: 'sparring_join_requested',
+            title: "Permintaan Join Sparring: {$post->title}",
+            message: "{$participant->participant_name} ({$participant->contact_phone}) mengajukan bergabung ke undangan sparring \"{$post->title}\". Silakan tinjau dan setujui/tolak permintaan tersebut."
+        );
+    }
+
+    /**
+     * Send notification to Participant when Host accepts or rejects their join request.
+     */
+    public function notifySparringParticipantDecided(SparringPost $post, SparringParticipant $participant): void
+    {
+        $isAccepted = $participant->status === SparringParticipant::STATUS_ACCEPTED;
+        $statusLabel = $isAccepted ? 'DITERIMA' : 'DITOLAK';
+
+        $this->createLog(
+            userId: $participant->user_id,
+            type: $isAccepted ? 'sparring_join_accepted' : 'sparring_join_rejected',
+            title: "Pengajuan Sparring {$statusLabel}: {$post->title}",
+            message: $isAccepted
+                ? "Selamat! Permintaan Anda ({$participant->participant_name}) untuk bergabung pada sparring \"{$post->title}\" telah DITERIMA oleh Host."
+                : "Mohon maaf, permintaan Anda ({$participant->participant_name}) untuk bergabung pada sparring \"{$post->title}\" belum dapat diterima oleh Host."
+        );
+    }
+
+    /**
+     * Send notification to Sparring participants when parent booking is cancelled.
+     */
+    public function notifySparringCancelled(SparringPost $post, SparringParticipant $participant): void
+    {
+        $this->createLog(
+            userId: $participant->user_id,
+            type: 'sparring_cancelled',
+            title: "Sparring Dibatalkan: {$post->title}",
+            message: "Undangan sparring \"{$post->title}\" otomatis dibatalkan karena jadwal booking lapangan induk telah dibatalkan oleh pemilik booking."
         );
     }
 

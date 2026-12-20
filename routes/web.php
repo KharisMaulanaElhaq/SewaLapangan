@@ -5,6 +5,7 @@ use App\Http\Controllers\Web\BookingController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DocsController;
 use App\Http\Controllers\Web\HomeController;
+use App\Http\Controllers\Web\SparringController;
 use App\Http\Controllers\Web\VenueController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\Route;
 // Public Discovery & Documentation
 Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/venues/{id}', [VenueController::class, 'show'])->name('venues.show');
+Route::get('/sparrings', [SparringController::class, 'index'])->name('sparrings.index');
+Route::get('/sparrings/{id}', [SparringController::class, 'show'])->name('sparrings.show');
 Route::get('/docs', [DocsController::class, 'index'])->name('docs');
 Route::get('/docs/postman', [DocsController::class, 'postman'])->name('docs.postman');
 Route::get('/docs/openapi.yaml', [DocsController::class, 'openapi'])->name('docs.openapi');
@@ -41,6 +44,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/booking/{id}', [BookingController::class, 'checkout'])->name('booking.checkout');
     Route::get('/my-bookings', [BookingController::class, 'myBookings'])->name('my.bookings');
     Route::post('/booking/{id}/cancel', [BookingController::class, 'cancel'])->name('booking.cancel');
+
+    // Sparring / Open Match Actions
+    Route::post('/bookings/{id}/sparring', [SparringController::class, 'store'])->name('sparrings.store');
+    Route::post('/sparrings/{id}/join', [SparringController::class, 'join'])->name('sparrings.join');
+    Route::patch('/sparrings/{id}/participants/{pid}', [SparringController::class, 'decideParticipant'])->name('sparrings.participants.decide');
+    Route::patch('/sparrings/{id}/close', [SparringController::class, 'close'])->name('sparrings.close');
 
     // Pengelola Dashboard
     Route::prefix('dashboard/pengelola')->middleware('role:pengelola,admin')->group(function () {

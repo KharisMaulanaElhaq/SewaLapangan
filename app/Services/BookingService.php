@@ -373,6 +373,9 @@ class BookingService
             // Release slots so other users can book them
             BookingSlot::where('booking_id', $booking->id)->delete();
 
+            // Cascade cancel any linked Sparring / Open Match invitation
+            app(SparringService::class)->cancelByBooking($booking);
+
             $this->notificationService->notifyBookingCancelled($booking);
 
             return $booking->fresh(['court.venue', 'user', 'payments']);
