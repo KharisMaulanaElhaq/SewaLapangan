@@ -23,7 +23,8 @@ class NotificationService
             userId: $user->id,
             type: 'booking_created',
             title: "Booking Baru Dibuat: {$booking->code}",
-            message: "Booking Anda untuk {$booking->court->name} di {$venue->name} telah dibuat. Silakan lakukan pembayaran DP sebesar Rp ".number_format($booking->dp_amount, 0, ',', '.').' sebelum '.Carbon::parse($booking->expires_at)->setTimezone('Asia/Jakarta')->format('d M Y H:i').' WIB.'
+            message: "Booking Anda untuk {$booking->court->name} di {$venue->name} telah dibuat. Silakan lakukan pembayaran DP sebesar Rp ".number_format($booking->dp_amount, 0, ',', '.').' sebelum '.Carbon::parse($booking->expires_at)->setTimezone('Asia/Jakarta')->format('d M Y H:i').' WIB.',
+            actionUrl: "/booking/{$booking->id}"
         );
 
         // Log for venue owner
@@ -32,7 +33,8 @@ class NotificationService
                 userId: $owner->id,
                 type: 'pengelola_new_booking',
                 title: "Pemesanan Baru: {$booking->code}",
-                message: "Pelanggan {$user->name} membuat pemesanan di lapangan {$booking->court->name}. Menunggu pembayaran DP."
+                message: "Pelanggan {$user->name} membuat pemesanan di lapangan {$booking->court->name}. Menunggu pembayaran DP.",
+                actionUrl: '/dashboard/pengelola'
             );
         }
     }
@@ -51,7 +53,8 @@ class NotificationService
             userId: $user->id,
             type: 'payment_success',
             title: "Pembayaran Berhasil! Booking Terkonfirmasi: {$booking->code}",
-            message: 'Pembayaran DP sebesar Rp '.number_format($booking->dp_amount, 0, ',', '.').' telah kami terima. Jadwal lapangan Anda telah terkonfirmasi.'
+            message: 'Pembayaran DP sebesar Rp '.number_format($booking->dp_amount, 0, ',', '.').' telah kami terima. Jadwal lapangan Anda telah terkonfirmasi.',
+            actionUrl: "/booking/{$booking->id}"
         );
 
         // Pengelola
@@ -60,7 +63,8 @@ class NotificationService
                 userId: $owner->id,
                 type: 'payment_settlement_pengelola',
                 title: "DP Diterima: {$booking->code}",
-                message: 'Pembayaran DP Rp '.number_format($booking->dp_amount, 0, ',', '.')." untuk pemesanan {$booking->code} ({$booking->court->name}) telah lunas/settled."
+                message: 'Pembayaran DP Rp '.number_format($booking->dp_amount, 0, ',', '.')." untuk pemesanan {$booking->code} ({$booking->court->name}) telah lunas/settled.",
+                actionUrl: '/dashboard/pengelola'
             );
         }
     }
@@ -99,7 +103,8 @@ class NotificationService
             userId: $booking->user_id,
             type: 'booking_expired',
             title: "Booking Kedaluwarsa: {$booking->code}",
-            message: "Batas waktu pembayaran DP untuk booking {$booking->code} telah habis. Slot telah dilepaskan kembali ke publik."
+            message: "Batas waktu pembayaran DP untuk booking {$booking->code} telah habis. Slot telah dilepaskan kembali ke publik.",
+            actionUrl: '/my-bookings'
         );
     }
 
@@ -119,15 +124,22 @@ class NotificationService
             userId: $booking->user_id,
             type: 'booking_cancelled',
             title: "Booking Dibatalkan: {$booking->code}",
-            message: $msg
+            message: $msg,
+            actionUrl: '/my-bookings'
         );
     }
 
     /**
      * Store record in notifications_log and log to system logger.
      */
-    protected function createLog(int $userId, string $type, string $title, string $message, string $channel = 'email'): NotificationLog
-    {
+    protected function createLog(
+        int $userId,
+        string $type,
+        string $title,
+        string $message,
+        string $channel = 'email',
+        ?string $actionUrl = null
+    ): NotificationLog {
         Log::info("[Notification] [{$channel}] [User {$userId}] {$title}: {$message}");
 
         return NotificationLog::create([
@@ -136,6 +148,7 @@ class NotificationService
             'type' => $type,
             'title' => $title,
             'message' => $message,
+            'action_url' => $actionUrl,
             'status' => 'sent',
             'sent_at' => Carbon::now(),
         ]);

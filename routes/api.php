@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\v1\Admin\AdminController;
 use App\Http\Controllers\Api\v1\AuthController;
 use App\Http\Controllers\Api\v1\BookingController;
 use App\Http\Controllers\Api\v1\CourtController;
+use App\Http\Controllers\Api\v1\NotificationController;
 use App\Http\Controllers\Api\v1\PaymentWebhookController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageCourtController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageVenueController;
@@ -22,14 +23,21 @@ Route::prefix('v1')->group(function () {
 
     // --- Authentication (Public & Protected) ---
     Route::prefix('auth')->group(function () {
-        Route::post('register', [AuthController::class, 'register']);
-        Route::post('login', [AuthController::class, 'login']);
+        Route::middleware('throttle:auth-strict')->group(function () {
+            Route::post('register', [AuthController::class, 'register']);
+            Route::post('login', [AuthController::class, 'login']);
+        });
 
         Route::middleware('auth:sanctum')->group(function () {
             Route::get('me', [AuthController::class, 'me']);
             Route::match(['put', 'patch'], 'me', [AuthController::class, 'updateProfile']);
             Route::match(['put', 'patch'], 'profile', [AuthController::class, 'updateProfile']);
             Route::post('logout', [AuthController::class, 'logout']);
+
+            // Active Sanctum device session management
+            Route::get('sessions', [AuthController::class, 'sessions']);
+            Route::delete('sessions/{tokenId}', [AuthController::class, 'revokeSession'])->whereNumber('tokenId');
+            Route::post('logout-all', [AuthController::class, 'logoutAll']);
         });
     });
 
@@ -40,10 +48,12 @@ Route::prefix('v1')->group(function () {
     });
 
     // --- Public Discovery & Availability (Supports GET and POST with JSON Body) ---
-    Route::match(['get', 'post'], 'venues', [VenueController::class, 'index']);
-    Route::match(['get', 'post'], 'venues/search', [VenueController::class, 'index']);
-    Route::get('venues/{id}', [VenueController::class, 'show']);
-    Route::match(['get', 'post'], 'courts/{id}/availability', [CourtController::class, 'availability']);
+    Route::middleware('throttle:api-public')->group(function () {
+        Route::match(['get', 'post'], 'venues', [VenueController::class, 'index']);
+        Route::match(['get', 'post'], 'venues/search', [VenueController::class, 'index']);
+        Route::get('venues/{id}', [VenueController::class, 'show']);
+        Route::match(['get', 'post'], 'courts/{id}/availability', [CourtController::class, 'availability']);
+    });
 
     // --- Payment Webhook (Public Gateway Signature Validated) ---
     Route::post('payments/webhook/{provider?}', [PaymentWebhookController::class, 'handleWebhook']);
@@ -52,13 +62,18 @@ Route::prefix('v1')->group(function () {
     // --- Authenticated User Operations ---
     Route::middleware('auth:sanctum')->group(function () {
 
+        // In-App Notifications Inbox
+        Route::get('notifications', [NotificationController::class, 'index']);
+        Route::patch('notifications/{id}/read', [NotificationController::class, 'markAsRead'])->whereNumber('id');
+        Route::post('notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+
         // Penyewa / Pengelola / Admin Booking Operations
         Route::get('bookings', [BookingController::class, 'index']);
         Route::get('bookings/{id}', [BookingController::class, 'show']);
-        Route::post('bookings', [BookingController::class, 'store']);
+        Route::post('bookings', [BookingController::class, 'store'])->middleware('throttle:booking-action');
         Route::post('bookings/{id}/cancel', [BookingController::class, 'cancel']);
-        Route::post('bookings/{id}/pay', [BookingController::class, 'pay']);
-        Route::post('bookings/{id}/pay-remaining', [BookingController::class, 'payRemaining']);
+        Route::post('bookings/{id}/pay', [BookingController::class, 'pay'])->middleware('throttle:booking-action');
+        Route::post('bookings/{id}/pay-remaining', [BookingController::class, 'payRemaining'])->middleware('throttle:booking-action');
 
         // Voucher promo validation / discount simulation before checkout
         Route::post('vouchers/validate', [VoucherController::class, 'validateCode']);

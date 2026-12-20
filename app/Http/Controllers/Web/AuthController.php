@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\View\View;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -108,8 +109,20 @@ class AuthController extends Controller
      */
     public function showProfile(): View
     {
+        /** @var User $user */
+        $user = Auth::user();
+
+        $activeSessions = $user->tokens()
+            ->where(function ($query) {
+                $query->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            })
+            ->latest('id')
+            ->get();
+
         return view('auth.profile', [
-            'user' => Auth::user(),
+            'user' => $user,
+            'activeSessions' => $activeSessions,
         ]);
     }
 
@@ -133,5 +146,33 @@ class AuthController extends Controller
         $user->update($updateData);
 
         return back()->with('success', 'Profil Anda berhasil diperbarui!');
+    }
+
+    /**
+     * Revoke a specific Sanctum API session token from the user profile page.
+     */
+    public function revokeSession(int $tokenId): RedirectResponse
+    {
+        $token = PersonalAccessToken::findOrFail($tokenId);
+
+        if ((int) $token->tokenable_id !== (int) Auth::id() || $token->tokenable_type !== User::class) {
+            abort(403, 'Anda tidak memiliki akses untuk mencabut sesi ini.');
+        }
+
+        $token->delete();
+
+        return back()->with('success', 'Akses perangkat/sesi API berhasil dicabut.');
+    }
+
+    /**
+     * Revoke all active Sanctum API sessions for the authenticated user.
+     */
+    public function logoutAllSessions(): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::user();
+        $user->tokens()->delete();
+
+        return back()->with('success', 'Seluruh sesi perangkat API aktif berhasil dicabut.');
     }
 }

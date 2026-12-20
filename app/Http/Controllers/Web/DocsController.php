@@ -585,6 +585,77 @@ class DocsController extends Controller
                                 'url' => $this->buildPostmanUrl("{$baseUrl}/auth/logout"),
                             ],
                         ],
+                        [
+                            'name' => 'List Active Sessions',
+                            'request' => [
+                                'method' => 'GET',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/auth/sessions"),
+                            ],
+                        ],
+                        [
+                            'name' => 'Revoke Device Session',
+                            'request' => [
+                                'method' => 'DELETE',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/auth/sessions/1"),
+                            ],
+                        ],
+                        [
+                            'name' => 'Logout All Devices',
+                            'request' => [
+                                'method' => 'POST',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/auth/logout-all"),
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'name' => '1b. In-App Notifications',
+                    'item' => [
+                        [
+                            'name' => 'List Notifications',
+                            'request' => [
+                                'method' => 'GET',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/notifications?unread_only=0"),
+                            ],
+                        ],
+                        [
+                            'name' => 'Mark Notification As Read',
+                            'request' => [
+                                'method' => 'PATCH',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/notifications/1/read"),
+                            ],
+                        ],
+                        [
+                            'name' => 'Mark All Notifications As Read',
+                            'request' => [
+                                'method' => 'POST',
+                                'header' => [
+                                    ['key' => 'Accept', 'value' => 'application/json'],
+                                    ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN}}'],
+                                ],
+                                'url' => $this->buildPostmanUrl("{$baseUrl}/notifications/read-all"),
+                            ],
+                        ],
                     ],
                 ],
                 [

@@ -7,6 +7,7 @@ use App\Http\Controllers\Web\BookingController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DocsController;
 use App\Http\Controllers\Web\HomeController;
+use App\Http\Controllers\Web\NotificationController;
 use App\Http\Controllers\Web\VenueController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,9 +36,15 @@ Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middl
 
 // Customer / Authenticated Bookings
 Route::middleware('auth')->group(function () {
-    // User Profile Management
+    // User Profile Management & Active Sessions
     Route::get('/profile', [AuthController::class, 'showProfile'])->name('profile');
     Route::put('/profile', [AuthController::class, 'updateProfile'])->name('profile.update');
+    Route::delete('/profile/sessions/{tokenId}', [AuthController::class, 'revokeSession'])->whereNumber('tokenId')->name('profile.sessions.revoke');
+    Route::post('/profile/sessions/logout-all', [AuthController::class, 'logoutAllSessions'])->name('profile.sessions.logout-all');
+
+    // In-App Notifications
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])->whereNumber('id')->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead'])->name('notifications.read-all');
 
     Route::post('/venues/book', [VenueController::class, 'book'])->name('venues.book');
     Route::get('/booking/{id}', [BookingController::class, 'checkout'])->name('booking.checkout');

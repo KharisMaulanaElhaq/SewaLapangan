@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -36,7 +37,11 @@ class AuthController extends Controller
 
         $token = null;
         if ($status === 'active') {
-            $token = $user->createToken('auth-token')->plainTextToken;
+            $token = $user->createToken(
+                $this->resolveDeviceName($request),
+                ['*'],
+                now()->addMinutes((int) config('sanctum.expiration', 10080))
+            )->plainTextToken;
         }
 
         $message = ($status === 'pending')
@@ -81,7 +86,11 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $token = $user->createToken('auth-token')->plainTextToken;
+        $token = $user->createToken(
+            $this->resolveDeviceName($request),
+            ['*'],
+            now()->addMinutes((int) config('sanctum.expiration', 10080))
+        )->plainTextToken;
 
         return response()->json([
             'status' => 'success',
@@ -137,5 +146,93 @@ class AuthController extends Controller
         $request->user()->currentAccessToken()?->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * List all active Sanctum device sessions for the authenticated user.
+     */
+    public function sessions(Request $request): JsonResponse
+    {
+        $currentTokenId = $request->user()->currentAccessToken()?->id;
+
+        $sessions = $request->user()->tokens()
+            ->where(function ($query) {
+                $query->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            })
+            ->latest('id')
+            ->get()
+            ->map(function (PersonalAccessToken $token) use ($currentTokenId) {
+                return [
+                    'id' => $token->id,
+                    'device_name' => $token->name,
+                    'abilities' => $token->abilities ?? ['*'],
+                    'last_used_at' => $token->last_used_at?->toIso8601String(),
+                    'expires_at' => $token->expires_at?->toIso8601String(),
+                    'created_at' => $token->created_at?->toIso8601String(),
+                    'is_current' => $currentTokenId !== null && $token->id === $currentTokenId,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $sessions,
+        ]);
+    }
+
+    /**
+     * Revoke a specific active device session token owned by the user.
+     */
+    public function revokeSession(Request $request, int $tokenId): Response|JsonResponse
+    {
+        $token = PersonalAccessToken::find($tokenId);
+
+        if (! $token) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Sesi perangkat tidak ditemukan.',
+            ], 404);
+        }
+
+        if ((int) $token->tokenable_id !== (int) $request->user()->id || $token->tokenable_type !== User::class) {
+            return response()->json([
+                'status' => 'forbidden',
+                'message' => 'Anda tidak memiliki akses untuk mencabut sesi perangkat ini.',
+            ], 403);
+        }
+
+        $token->delete();
+
+        return response()->noContent();
+    }
+
+    /**
+     * Revoke all active device sessions across all devices.
+     */
+    public function logoutAll(Request $request): JsonResponse
+    {
+        $revokedCount = $request->user()->tokens()->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Seluruh sesi perangkat aktif berhasil dicabut.',
+            'data' => [
+                'revoked_count' => $revokedCount,
+            ],
+        ]);
+    }
+
+    protected function resolveDeviceName(Request $request): string
+    {
+        $deviceName = trim((string) $request->input('device_name', ''));
+
+        if ($deviceName !== '') {
+            return mb_substr($deviceName, 0, 255);
+        }
+
+        $userAgent = trim((string) $request->userAgent());
+
+        return $userAgent !== '' ? mb_substr($userAgent, 0, 100) : 'auth-token';
     }
 }
