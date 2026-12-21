@@ -10,6 +10,7 @@ use App\Http\Controllers\Web\HomeController;
 use App\Http\Controllers\Web\NotificationController;
 use App\Http\Controllers\Web\SparringController;
 use App\Http\Controllers\Web\VenueController;
+use App\Http\Controllers\Web\VenueReviewController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -63,6 +64,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/sparrings/{id}/join', [SparringController::class, 'join'])->name('sparrings.join');
     Route::patch('/sparrings/{id}/participants/{pid}', [SparringController::class, 'decideParticipant'])->name('sparrings.participants.decide');
     Route::patch('/sparrings/{id}/close', [SparringController::class, 'close'])->name('sparrings.close');
+
+    // Verified Venue Reviews & Owner Reply (Fitur 1 - TYO)
+    Route::post('/bookings/{id}/review', [VenueReviewController::class, 'store'])->name('reviews.store');
+    Route::patch('/reviews/{id}/reply', [VenueReviewController::class, 'reply'])->middleware('role:pengelola,admin')->name('reviews.reply');
+    Route::delete('/reviews/{id}', [VenueReviewController::class, 'destroy'])->middleware('role:admin')->name('reviews.destroy');
 
     // Pengelola Dashboard
     Route::prefix('dashboard/pengelola')->middleware('role:pengelola,admin')->group(function () {

@@ -13,6 +13,7 @@ use App\Models\SparringParticipant;
 use App\Models\SparringPost;
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\VenueReview;
 use App\Models\Voucher;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -66,6 +67,8 @@ class DocsController extends Controller
             'sparring_id' => 1,
             'participant_id' => 1,
             'challenger_token' => '',
+            'completed_booking_id' => 1,
+            'review_id' => 1,
         ];
 
         try {
@@ -260,6 +263,24 @@ class DocsController extends Controller
                     $data['challenger_token'] = $challenger->createToken('postman-auto-challenger')->plainTextToken;
                 }
             }
+
+            // 8. Verified Venue Review demo data (Fitur 1 - TYO)
+            if (Schema::hasTable('venue_reviews')) {
+                $reviewableBooking = Booking::when($penyewa, fn ($q) => $q->where('user_id', $penyewa->id))
+                    ->where('status', Booking::STATUS_COMPLETED)
+                    ->doesntHave('review')
+                    ->latest('id')
+                    ->first()
+                    ?? Booking::where('status', Booking::STATUS_COMPLETED)->latest('id')->first();
+                if ($reviewableBooking) {
+                    $data['completed_booking_id'] = $reviewableBooking->id;
+                }
+
+                $latestReview = VenueReview::latest('id')->first();
+                if ($latestReview) {
+                    $data['review_id'] = $latestReview->id;
+                }
+            }
         } catch (Throwable) {
             // Fallback to safe defaults when DB is unseeded in isolated tests
         }
@@ -380,6 +401,8 @@ class DocsController extends Controller
                 ['key' => 'SPARRING_ID', 'value' => (string) $demo['sparring_id'], 'type' => 'string'],
                 ['key' => 'PARTICIPANT_ID', 'value' => (string) $demo['participant_id'], 'type' => 'string'],
                 ['key' => 'TOKEN_CHALLENGER', 'value' => $demo['challenger_token'], 'type' => 'string'],
+                ['key' => 'COMPLETED_BOOKING_ID', 'value' => (string) $demo['completed_booking_id'], 'type' => 'string'],
+                ['key' => 'REVIEW_ID', 'value' => (string) $demo['review_id'], 'type' => 'string'],
             ],
             'item' => [
                 [
@@ -1415,6 +1438,7 @@ class DocsController extends Controller
                     ],
                 ],
                 $this->voucherAndSettlementPostmanGroup($baseUrl, $demo),
+                $this->venueReviewPostmanGroup($baseUrl),
             ],
         ];
 
@@ -1601,6 +1625,93 @@ class DocsController extends Controller
                         'method' => 'DELETE',
                         'header' => $json('TOKEN_PENGELOLA'),
                         'url' => $this->buildPostmanUrl("{$baseUrl}/manage/vouchers/{{NEW_VOUCHER_ID}}"),
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Postman group for Fitur 1 (v1.2): Sistem Rating, Verified Review Venue & Balasan Pengelola.
+     */
+    private function venueReviewPostmanGroup(string $baseUrl): array
+    {
+        $json = fn (string $token) => [
+            ['key' => 'Accept', 'value' => 'application/json'],
+            ['key' => 'Content-Type', 'value' => 'application/json'],
+            ['key' => 'Authorization', 'value' => "Bearer {{{$token}}}"],
+        ];
+        $raw = fn (array $body) => [
+            'mode' => 'raw',
+            'raw' => json_encode($body, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+            'options' => ['raw' => ['language' => 'json']],
+        ];
+
+        return [
+            'name' => '9. Rating & Verified Review Venue (v1.2)',
+            'item' => [
+                [
+                    'name' => 'Get Venue Reviews & Star Distribution (Public)',
+                    'request' => [
+                        'method' => 'GET',
+                        'header' => [['key' => 'Accept', 'value' => 'application/json']],
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/venues/{{VENUE_ID}}/reviews"),
+                    ],
+                ],
+                [
+                    'name' => 'Filter Venues by Min Rating & Sort Highest Rating',
+                    'request' => [
+                        'method' => 'GET',
+                        'header' => [['key' => 'Accept', 'value' => 'application/json']],
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/venues?min_rating=4&sort=-avg_rating"),
+                    ],
+                ],
+                [
+                    'name' => 'Submit Verified Review on COMPLETED Booking (Penyewa 201)',
+                    'event' => [
+                        [
+                            'listen' => 'test',
+                            'script' => [
+                                'exec' => [
+                                    'var jsonData = pm.response.json();',
+                                    'if (jsonData && jsonData.data && jsonData.data.id) {',
+                                    '    pm.collectionVariables.set("REVIEW_ID", String(jsonData.data.id));',
+                                    '}',
+                                ],
+                                'type' => 'text/javascript',
+                            ],
+                        ],
+                    ],
+                    'request' => [
+                        'method' => 'POST',
+                        'header' => $json('TOKEN'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/bookings/{{COMPLETED_BOOKING_ID}}/review"),
+                        'body' => $raw([
+                            'rating' => 5,
+                            'comment' => 'Lapangan sangat bersih, pencahayaan LED terang, dan pelayanan pengelola responsif.',
+                        ]),
+                    ],
+                ],
+                [
+                    'name' => 'Reply to Customer Review (Pengelola 200)',
+                    'request' => [
+                        'method' => 'PATCH',
+                        'header' => $json('TOKEN_PENGELOLA'),
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/manage/reviews/{{REVIEW_ID}}/reply"),
+                        'body' => $raw([
+                            'owner_reply' => 'Terima kasih atas ulasan positifnya! Kami tunggu kedatangan tim Anda kembali.',
+                        ]),
+                    ],
+                ],
+                [
+                    'name' => 'Moderate & Delete Spam Review (Admin 204)',
+                    'request' => [
+                        'method' => 'DELETE',
+                        'header' => [
+                            ['key' => 'Accept', 'value' => 'application/json'],
+                            ['key' => 'Authorization', 'value' => 'Bearer {{TOKEN_ADMIN}}'],
+                        ],
+                        'url' => $this->buildPostmanUrl("{$baseUrl}/admin/reviews/{{REVIEW_ID}}"),
                     ],
                 ],
             ],

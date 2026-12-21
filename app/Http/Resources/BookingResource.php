@@ -38,6 +38,7 @@ class BookingResource extends JsonResource
             'court' => new CourtResource($this->whenLoaded('court')),
             'slots' => BookingSlotResource::collection($this->whenLoaded('bookingSlots')),
             'payments' => PaymentResource::collection($this->whenLoaded('payments')),
+            'review' => new VenueReviewResource($this->whenLoaded('review')),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

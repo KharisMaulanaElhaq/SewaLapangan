@@ -62,6 +62,8 @@ tags:
     description: Inbox notifikasi in-app real-time (daftar notifikasi, unread count, dan penandaan dibaca).
   - name: Sparrings
     description: Fitur komunitas Sparring & Open Match (cari lawan tanding / main bareng) yang terikat pada booking CONFIRMED dengan kontrol kuota atomik.
+  - name: Reviews
+    description: Sistem rating bintang 1-5, ulasan terverifikasi pasca-jadwal COMPLETED, balasan resmi pengelola venue, dan moderasi admin (Fitur 1 v1.2).
 
 security:
   - bearerAuth: []
@@ -312,6 +314,14 @@ paths:
             type: integer
             minimum: 0
             example: 200000
+        - name: min_rating
+          in: query
+          description: Filter batas minimum rata-rata rating venue (skala 1 s/d 5)
+          schema:
+            type: number
+            minimum: 1
+            maximum: 5
+            example: 4
         - name: q
           in: query
           description: Kata kunci pencarian nama venue, alamat, atau kota
@@ -324,7 +334,7 @@ paths:
           description: "Parameter pengurutan. Gunakan tanda '-' untuk urutan menurun (descending)."
           schema:
             type: string
-            enum: [name, -name, created_at, -created_at, starting_price, -starting_price]
+            enum: [name, -name, created_at, -created_at, starting_price, -starting_price, avg_rating, -avg_rating]
             default: name
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
@@ -1716,6 +1726,149 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  # ==========================================
+  # VERIFIED VENUE REVIEWS & RATING (FITUR 1 v1.2)
+  # ==========================================
+  /venues/{id}/reviews:
+    get:
+      tags: [Reviews]
+      summary: Daftar ulasan terverifikasi & distribusi rating venue (Publik)
+      description: Menampilkan daftar ulasan terverifikasi beserta ringkasan rata-rata rating (`avg_rating`), jumlah ulasan (`reviews_count`), dan distribusi bintang 5..1.
+      operationId: listVenueReviews
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+        - name: rating
+          in: query
+          description: Filter berdasarkan nilai rating bintang tertentu (1..5)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: court_id
+          in: query
+          description: Filter ulasan berdasarkan ID unit lapangan tertentu
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Daftar ulasan venue berhasil diambil
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenueReviewList"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /bookings/{id}/review:
+    post:
+      tags: [Reviews]
+      summary: Kirim rating & ulasan terverifikasi atas booking COMPLETED (Penyewa)
+      description: Penyewa pemilik booking berstatus `COMPLETED` memberikan rating bintang 1-5 dan komentar ulasan (maksimal 1 ulasan per booking).
+      operationId: createBookingReview
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VenueReviewInput"
+      responses:
+        "201":
+          description: Ulasan terverifikasi berhasil disimpan
+          headers:
+            Location:
+              description: URI daftar ulasan venue terkait
+              schema:
+                type: string
+                example: /api/v1/venues/1/reviews
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/VenueReview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /manage/reviews/{id}/reply:
+    patch:
+      tags: [Reviews]
+      summary: Balas ulasan penyewa pada venue milik sendiri (Pengelola / Admin)
+      description: Pengelola pemilik venue menambahkan atau memperbarui tanggapan resmi (`owner_reply`) atas ulasan penyewa dan mengirim notifikasi ke penyewa.
+      operationId: replyToVenueReview
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VenueReviewReplyInput"
+      responses:
+        "200":
+          description: Balasan pengelola berhasil disimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data]
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/VenueReview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /admin/reviews/{id}:
+    delete:
+      tags: [Reviews]
+      summary: Moderasi hapus ulasan spam / melanggar ketentuan (Admin)
+      description: Administrator platform menghapus ulasan yang melanggar etika atau mengandung spam.
+      operationId: deleteVenueReview
+      parameters:
+        - $ref: "#/components/parameters/ReviewId"
+      responses:
+        "204":
+          description: Ulasan berhasil dihapus tanpa body respons
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 # ==========================================
 # REUSABLE COMPONENTS
 # ==========================================
@@ -1834,6 +1987,16 @@ components:
       in: path
       required: true
       description: ID numerik unik pendaftar sparring
+      schema:
+        type: integer
+        minimum: 1
+        example: 1
+
+    ReviewId:
+      name: id
+      in: path
+      required: true
+      description: ID numerik unik ulasan venue
       schema:
         type: integer
         minimum: 1
@@ -2171,6 +2334,16 @@ components:
           readOnly: true
           description: Nilai agregasi virtual dari MIN(court_prices.price)
           example: 120000
+        avg_rating:
+          type: [number, "null"]
+          readOnly: true
+          description: Rata-rata rating terverifikasi venue (1.0 - 5.0)
+          example: 4.85
+        reviews_count:
+          type: integer
+          readOnly: true
+          description: Jumlah ulasan terverifikasi yang tampil pada venue
+          example: 12
         created_at:
           type: string
           format: date-time
@@ -3060,6 +3233,120 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SparringPost"
+        links:
+          $ref: "#/components/schemas/PaginationLinks"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    # ----------------------------------------
+    # VENUE REVIEW SCHEMAS (FITUR 1 v1.2)
+    # ----------------------------------------
+    VenueReview:
+      type: object
+      required: [id, booking_id, venue_id, court_id, rating, comment, is_verified_booking, created_at]
+      properties:
+        id:
+          type: integer
+          example: 1
+        booking_id:
+          type: integer
+          example: 12
+        venue_id:
+          type: integer
+          example: 1
+        court_id:
+          type: integer
+          example: 1
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        comment:
+          type: string
+          example: Rumput sintetis sangat terawat dan lampu terang untuk main malam.
+        owner_reply:
+          type: [string, "null"]
+          example: Terima kasih atas kunjungannya! Ditunggu jadwal main berikutnya.
+        replied_at:
+          type: [string, "null"]
+          format: date-time
+        is_verified_booking:
+          type: boolean
+          example: true
+        user:
+          type: object
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+        court:
+          type: [object, "null"]
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            sport_type:
+              type: string
+        created_at:
+          type: string
+          format: date-time
+
+    VenueReviewInput:
+      type: object
+      required: [rating, comment]
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        comment:
+          type: string
+          minLength: 3
+          maxLength: 1000
+          example: Lapangan bersih, parkir luas, dan pelayanan ramah.
+
+    VenueReviewReplyInput:
+      type: object
+      required: [owner_reply]
+      properties:
+        owner_reply:
+          type: string
+          minLength: 3
+          maxLength: 1000
+          example: Terima kasih atas ulasan positifnya, sampai jumpa kembali di arena kami!
+
+    VenueReviewList:
+      type: object
+      required: [status, summary, data, links, meta]
+      properties:
+        status:
+          type: string
+          example: success
+        summary:
+          type: object
+          required: [venue_id, avg_rating, reviews_count, distribution]
+          properties:
+            venue_id:
+              type: integer
+              example: 1
+            avg_rating:
+              type: [number, "null"]
+              example: 4.8
+            reviews_count:
+              type: integer
+              example: 5
+            distribution:
+              type: object
+              additionalProperties:
+                type: integer
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/VenueReview"
         links:
           $ref: "#/components/schemas/PaginationLinks"
         meta:

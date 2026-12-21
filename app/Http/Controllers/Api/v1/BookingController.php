@@ -82,7 +82,7 @@ class BookingController extends Controller
         }
 
         $user = $request->user();
-        $query = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user', 'voucher']);
+        $query = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user', 'voucher', 'review']);
 
         if ($user->isAdmin()) {
             // Admin sees all bookings
@@ -180,7 +180,7 @@ class BookingController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
-        $booking = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user', 'voucher'])->find($id);
+        $booking = Booking::with(['court.venue', 'bookingSlots', 'payments', 'user', 'voucher', 'review'])->find($id);
 
         if (! $booking) {
             return response()->json([

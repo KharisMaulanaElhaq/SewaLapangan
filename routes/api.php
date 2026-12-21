@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\v1\Pengelola\ManageVenueController;
 use App\Http\Controllers\Api\v1\Pengelola\ManageVoucherController;
 use App\Http\Controllers\Api\v1\SparringController;
 use App\Http\Controllers\Api\v1\VenueController;
+use App\Http\Controllers\Api\v1\VenueReviewController;
 use App\Http\Controllers\Api\v1\VoucherController;
 use Illuminate\Support\Facades\Route;
 
@@ -53,6 +54,7 @@ Route::prefix('v1')->group(function () {
         Route::match(['get', 'post'], 'venues', [VenueController::class, 'index']);
         Route::match(['get', 'post'], 'venues/search', [VenueController::class, 'index']);
         Route::get('venues/{id}', [VenueController::class, 'show']);
+        Route::get('venues/{id}/reviews', [VenueReviewController::class, 'index']);
         Route::match(['get', 'post'], 'courts/{id}/availability', [CourtController::class, 'availability']);
     });
 
@@ -79,6 +81,7 @@ Route::prefix('v1')->group(function () {
         Route::post('bookings/{id}/cancel', [BookingController::class, 'cancel']);
         Route::post('bookings/{id}/pay', [BookingController::class, 'pay'])->middleware('throttle:booking-action');
         Route::post('bookings/{id}/pay-remaining', [BookingController::class, 'payRemaining'])->middleware('throttle:booking-action');
+        Route::post('bookings/{id}/review', [VenueReviewController::class, 'store']);
 
         // Voucher promo validation / discount simulation before checkout
         Route::post('vouchers/validate', [VoucherController::class, 'validateCode']);
@@ -114,8 +117,9 @@ Route::prefix('v1')->group(function () {
             Route::patch('vouchers/{id}', [ManageVoucherController::class, 'update']);
             Route::delete('vouchers/{id}', [ManageVoucherController::class, 'destroy']);
 
-            // Booking Operational Status (COMPLETED / NO_SHOW)
+            // Booking Operational Status (COMPLETED / NO_SHOW) & Review Reply
             Route::patch('bookings/{id}/status', [ManageCourtController::class, 'updateBookingStatus']);
+            Route::patch('reviews/{id}/reply', [VenueReviewController::class, 'reply']);
         });
 
         // --- Admin Platform Management ---
@@ -124,6 +128,7 @@ Route::prefix('v1')->group(function () {
             Route::patch('users/{id}/verify', [AdminController::class, 'verifyPengelola']);
             Route::get('transactions', [AdminController::class, 'transactions']);
             Route::get('webhook-logs', [AdminController::class, 'webhookLogs']);
+            Route::delete('reviews/{id}', [VenueReviewController::class, 'destroy']);
         });
     });
 });

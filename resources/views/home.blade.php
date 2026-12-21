@@ -61,7 +61,7 @@
             <div class="mt-10 rounded-3xl border border-white/15 bg-ink-900/80 p-4 sm:p-5 backdrop-blur-xl shadow-soft-xl"
                 x-data="{ isSubmitting: false }">
                 <form action="{{ route('home') }}" method="GET" @submit="isSubmitting = true"
-                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5">
                     
                     <!-- Search Keyword -->
                     <div>
@@ -95,6 +95,18 @@
                         </select>
                     </div>
 
+                    <!-- Minimum Rating Filter -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">Min. Rating</label>
+                        @php $selectedMinRating = (string) request('min_rating', ''); @endphp
+                        <select name="min_rating" class="w-full rounded-xl border border-white/15 bg-ink-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none transition min-h-[44px]">
+                            <option value="">Semua Rating</option>
+                            <option value="5" {{ $selectedMinRating === '5' ? 'selected' : '' }}>★ 5.0 Sempurna</option>
+                            <option value="4" {{ $selectedMinRating === '4' ? 'selected' : '' }}>★ 4.0+ Ke Atas</option>
+                            <option value="3" {{ $selectedMinRating === '3' ? 'selected' : '' }}>★ 3.0+ Ke Atas</option>
+                        </select>
+                    </div>
+
                     <!-- Whitelist Sort Filter -->
                     <div>
                         <label class="block text-xs font-bold text-slate-300 mb-1.5 uppercase tracking-wider">Urutkan</label>
@@ -102,6 +114,7 @@
                         <select name="sort" class="w-full rounded-xl border border-white/15 bg-ink-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none transition min-h-[44px]">
                             <option value="name" {{ $selectedSort === 'name' ? 'selected' : '' }}>Nama (A - Z)</option>
                             <option value="-name" {{ $selectedSort === '-name' ? 'selected' : '' }}>Nama (Z - A)</option>
+                            <option value="-avg_rating" {{ $selectedSort === '-avg_rating' ? 'selected' : '' }}>Rating Tertinggi</option>
                             <option value="starting_price" {{ $selectedSort === 'starting_price' ? 'selected' : '' }}>Harga Terendah</option>
                             <option value="-starting_price" {{ $selectedSort === '-starting_price' ? 'selected' : '' }}>Harga Tertinggi</option>
                             <option value="-created_at" {{ $selectedSort === '-created_at' ? 'selected' : '' }}>Terbaru</option>
@@ -248,7 +261,7 @@
                             
                             <div class="absolute inset-0 bg-gradient-to-t from-ink-950/90 via-ink-950/30 to-transparent"></div>
 
-                            <div class="absolute top-3.5 left-3.5 flex gap-2">
+                            <div class="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-ink-900/85 backdrop-blur-md px-3 py-1 text-xs font-bold text-white shadow-soft-xs border border-white/10">
                                     <svg class="h-3.5 w-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
@@ -256,6 +269,16 @@
                                     </svg>
                                     {{ $venue->city }}
                                 </span>
+
+                                @if((int) ($venue->reviews_count ?? 0) > 0)
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-amber-400/95 px-2.5 py-1 text-xs font-black text-ink-950 shadow-soft-xs">
+                                        <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 20 20">
+                                            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                                        </svg>
+                                        <span>{{ number_format((float) $venue->avg_rating, 1) }}</span>
+                                        <span class="font-semibold text-[10px] opacity-80">({{ (int) $venue->reviews_count }})</span>
+                                    </span>
+                                @endif
                             </div>
 
                             <div class="absolute bottom-4 left-4 right-4 text-white">

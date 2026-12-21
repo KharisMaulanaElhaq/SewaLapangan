@@ -131,6 +131,11 @@ class Booking extends Model
         return $this->hasOne(SparringPost::class, 'booking_id');
     }
 
+    public function review(): HasOne
+    {
+        return $this->hasOne(VenueReview::class, 'booking_id');
+    }
+
     public function isPendingPayment(): bool
     {
         return $this->status === self::STATUS_PENDING_PAYMENT;

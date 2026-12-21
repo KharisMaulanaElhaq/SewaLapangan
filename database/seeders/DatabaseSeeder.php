@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\ScheduleBlock;
 use App\Models\User;
 use App\Models\Venue;
+use App\Models\VenueReview;
 use App\Models\Voucher;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
@@ -288,5 +289,76 @@ class DatabaseSeeder extends Seeder
                 'is_active' => true,
             ]
         );
+
+        // Demo completed bookings & verified review (Fitur 1 - Rating & Verified Review)
+        if ($firstCourt) {
+            $pastDate1 = Carbon::now('Asia/Jakarta')->subDays(3)->toDateString();
+            $completedBooking1 = Booking::firstOrCreate(
+                ['code' => 'BK-'.date('Ymd').'-REV1'],
+                [
+                    'user_id' => $penyewa->id,
+                    'court_id' => $firstCourt->id,
+                    'total_price' => 180000,
+                    'dp_amount' => 54000,
+                    'paid_amount' => 180000,
+                    'payment_status' => Booking::PAYMENT_FULLY_PAID,
+                    'status' => Booking::STATUS_COMPLETED,
+                    'expires_at' => Carbon::now()->subDays(3),
+                    'cancel_free_hours_snapshot' => 24,
+                    'cancel_refund_percent_snapshot' => 100,
+                    'notes' => 'Sparring mingguan selesai',
+                ]
+            );
+
+            BookingSlot::firstOrCreate(
+                ['court_id' => $firstCourt->id, 'slot_start' => Carbon::parse("{$pastDate1} 19:00:00", 'Asia/Jakarta')->utc()],
+                [
+                    'booking_id' => $completedBooking1->id,
+                    'slot_end' => Carbon::parse("{$pastDate1} 20:00:00", 'Asia/Jakarta')->utc(),
+                    'price' => 180000,
+                ]
+            );
+
+            VenueReview::firstOrCreate(
+                ['booking_id' => $completedBooking1->id],
+                [
+                    'user_id' => $penyewa->id,
+                    'venue_id' => $venue1->id,
+                    'court_id' => $firstCourt->id,
+                    'rating' => 5,
+                    'comment' => 'Rumput sintetis sangat terawat, lampu terang untuk main malam, dan proses check-in QR cepat.',
+                    'owner_reply' => 'Terima kasih atas kunjungannya Kak Arif! Ditunggu jadwal pertandingan berikutnya di Champions Sport Arena.',
+                    'replied_at' => Carbon::now()->subDays(2),
+                    'is_visible' => true,
+                ]
+            );
+
+            $pastDate2 = Carbon::now('Asia/Jakarta')->subDays(1)->toDateString();
+            $completedBooking2 = Booking::firstOrCreate(
+                ['code' => 'BK-'.date('Ymd').'-REV2'],
+                [
+                    'user_id' => $penyewa->id,
+                    'court_id' => $firstCourt->id,
+                    'total_price' => 180000,
+                    'dp_amount' => 54000,
+                    'paid_amount' => 180000,
+                    'payment_status' => Booking::PAYMENT_FULLY_PAID,
+                    'status' => Booking::STATUS_COMPLETED,
+                    'expires_at' => Carbon::now()->subDay(),
+                    'cancel_free_hours_snapshot' => 24,
+                    'cancel_refund_percent_snapshot' => 100,
+                    'notes' => 'Booking selesai siap diulas saat demo',
+                ]
+            );
+
+            BookingSlot::firstOrCreate(
+                ['court_id' => $firstCourt->id, 'slot_start' => Carbon::parse("{$pastDate2} 20:00:00", 'Asia/Jakarta')->utc()],
+                [
+                    'booking_id' => $completedBooking2->id,
+                    'slot_end' => Carbon::parse("{$pastDate2} 21:00:00", 'Asia/Jakarta')->utc(),
+                    'price' => 180000,
+                ]
+            );
+        }
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Http\Controllers\Controller;
 use App\Models\Court;
 use App\Models\Venue;
+use App\Models\VenueReview;
 use App\Services\BookingService;
 use Carbon\Carbon;
 use Exception;
@@ -41,7 +42,29 @@ class VenueController extends Controller
             $availability = $this->bookingService->getAvailability($selectedCourt, $selectedDate);
         }
 
-        return view('venues.show', compact('venue', 'selectedCourt', 'selectedDate', 'availability'));
+        $reviews = VenueReview::where('venue_id', $venue->id)
+            ->where('is_visible', true)
+            ->with(['user', 'court'])
+            ->latest()
+            ->get();
+
+        $reviewsCount = $reviews->count();
+        $avgRating = $reviewsCount > 0 ? round((float) $reviews->avg('rating'), 2) : null;
+        $ratingDistribution = [];
+        for ($star = 5; $star >= 1; $star--) {
+            $ratingDistribution[$star] = $reviews->where('rating', $star)->count();
+        }
+
+        return view('venues.show', compact(
+            'venue',
+            'selectedCourt',
+            'selectedDate',
+            'availability',
+            'reviews',
+            'reviewsCount',
+            'avgRating',
+            'ratingDistribution'
+        ));
     }
 
     /**

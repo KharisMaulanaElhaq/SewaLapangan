@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\NotificationLog;
 use App\Models\SparringParticipant;
 use App\Models\SparringPost;
+use App\Models\VenueReview;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 
@@ -172,6 +173,41 @@ class NotificationService
             type: 'sparring_cancelled',
             title: "Sparring Dibatalkan: {$post->title}",
             message: "Undangan sparring \"{$post->title}\" otomatis dibatalkan karena jadwal booking lapangan induk telah dibatalkan oleh pemilik booking."
+        );
+    }
+
+    /**
+     * Send notification to venue owner when a customer submits a verified review.
+     */
+    public function notifyVenueReviewed(VenueReview $review): void
+    {
+        $review->loadMissing(['user', 'venue.owner', 'court']);
+        $owner = $review->venue?->owner;
+
+        if ($owner) {
+            $this->createLog(
+                userId: $owner->id,
+                type: 'venue_review_received',
+                title: "Ulasan Baru ({$review->rating}/5) di {$review->venue->name}",
+                message: "{$review->user->name} memberikan rating {$review->rating}/5 untuk {$review->court->name}: \"{$review->comment}\".",
+                actionUrl: "/venues/{$review->venue_id}#reviews"
+            );
+        }
+    }
+
+    /**
+     * Send notification to customer when the venue owner replies to their review.
+     */
+    public function notifyReviewReplied(VenueReview $review): void
+    {
+        $review->loadMissing(['venue']);
+
+        $this->createLog(
+            userId: $review->user_id,
+            type: 'venue_review_replied',
+            title: "Balasan Pengelola: {$review->venue->name}",
+            message: "Pengelola {$review->venue->name} membalas ulasan Anda: \"{$review->owner_reply}\".",
+            actionUrl: "/venues/{$review->venue_id}#reviews"
         );
     }
 
