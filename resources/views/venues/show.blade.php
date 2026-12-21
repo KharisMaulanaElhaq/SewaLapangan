@@ -26,12 +26,25 @@
 
             <div class="absolute bottom-6 left-6 right-6 text-white flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/90 backdrop-blur-md px-3.5 py-1 text-xs font-bold text-white shadow-soft-xs">
-                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
-                        </svg>
-                        {{ $venue->city }}
-                    </span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/90 backdrop-blur-md px-3.5 py-1 text-xs font-bold text-white shadow-soft-xs">
+                            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/>
+                            </svg>
+                            {{ $venue->city }}
+                        </span>
+                        <a href="#reviews" class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/95 px-3 py-1 text-xs font-black text-ink-950 shadow-soft-xs hover:bg-amber-300 transition">
+                            <svg class="h-3.5 w-3.5 fill-current" viewBox="0 0 20 20">
+                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                            </svg>
+                            @if(($reviewsCount ?? 0) > 0)
+                                <span>{{ number_format((float) $avgRating, 1) }}</span>
+                                <span class="font-semibold opacity-80">({{ $reviewsCount }} ulasan)</span>
+                            @else
+                                <span>Belum ada ulasan</span>
+                            @endif
+                        </a>
+                    </div>
                     <h1 class="text-2xl sm:text-4xl font-black tracking-tight mt-2 drop-shadow-sm">{{ $venue->name }}</h1>
                     <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl">{{ $venue->address }} · Telp: {{ $venue->phone }}</p>
                 </div>
@@ -397,6 +410,144 @@
             </div>
         </div>
     </div>
+
+    <!-- Verified Customer Reviews & Owner Replies Section (Fitur 1 - TYO) -->
+    <section id="reviews" class="rounded-3xl border border-slate-200/90 bg-white p-6 sm:p-8 shadow-soft-sm space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+            <div>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200">
+                    ★ VERIFIED REVIEW
+                </span>
+                <h2 class="text-xl sm:text-2xl font-black text-ink-900 mt-2">Rating & Ulasan Penyewa</h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Hanya penyewa dengan jadwal selesai (COMPLETED) yang dapat memberikan ulasan.</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Rating Summary & 5..1 Star Distribution -->
+            <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-5 space-y-4 h-fit">
+                <div class="flex items-center gap-4">
+                    <div class="text-4xl font-black text-ink-900 font-mono">
+                        {{ ($reviewsCount ?? 0) > 0 ? number_format((float) $avgRating, 1) : '0.0' }}
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-0.5 text-amber-400">
+                            @for($s = 1; $s <= 5; $s++)
+                                <svg class="h-4 w-4 {{ ($avgRating ?? 0) >= $s ? 'text-amber-400' : 'text-slate-300' }} fill-current" viewBox="0 0 20 20">
+                                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                                </svg>
+                            @endfor
+                        </div>
+                        <p class="text-xs font-semibold text-slate-600 mt-1">{{ $reviewsCount ?? 0 }} ulasan terverifikasi</p>
+                    </div>
+                </div>
+
+                <div class="space-y-2 pt-2 border-t border-slate-200/70">
+                    @for($star = 5; $star >= 1; $star--)
+                        @php
+                            $starCount = $ratingDistribution[$star] ?? 0;
+                            $pct = ($reviewsCount ?? 0) > 0 ? round(($starCount / $reviewsCount) * 100) : 0;
+                        @endphp
+                        <div class="flex items-center gap-2.5 text-xs">
+                            <span class="w-10 font-bold text-slate-700 font-mono">★ {{ $star }}</span>
+                            <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
+                                <div class="h-full rounded-full bg-amber-400" style="width: {{ $pct }}%"></div>
+                            </div>
+                            <span class="w-7 text-right font-mono text-slate-500">{{ $starCount }}</span>
+                        </div>
+                    @endfor
+                </div>
+            </div>
+
+            <!-- Reviews Feed -->
+            <div class="lg:col-span-2 space-y-4">
+                @if(($reviewsCount ?? 0) === 0)
+                    <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-10 px-6 text-center">
+                        <p class="text-sm font-bold text-slate-700">Belum ada ulasan untuk venue ini</p>
+                        <p class="text-xs text-slate-500 mt-1">Jadilah penyewa pertama yang bermain dan membagikan pengalaman Anda.</p>
+                    </div>
+                @else
+                    @php
+                        $canManageReply = auth()->check() && (auth()->id() === $venue->owner_id || auth()->user()->isAdmin());
+                        $isAdminUser = auth()->check() && auth()->user()->isAdmin();
+                    @endphp
+                    @foreach($reviews as $rev)
+                        <div class="rounded-2xl border border-slate-200/90 bg-white p-5 space-y-3" x-data="{ openReply: false }">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="text-sm font-black text-ink-900">{{ $rev->user->name ?? 'Penyewa' }}</span>
+                                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-200">
+                                            ✓ Verified Booking
+                                        </span>
+                                        @if($rev->court)
+                                            <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                                {{ $rev->court->name }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <span class="text-[11px] text-slate-400 block mt-0.5">{{ $rev->created_at?->diffForHumans() }}</span>
+                                </div>
+
+                                <div class="flex items-center gap-2">
+                                    <span class="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-xs font-black text-amber-800 font-mono">
+                                        ★ {{ $rev->rating }}/5
+                                    </span>
+                                    @if($isAdminUser)
+                                        <form action="{{ route('reviews.destroy', $rev->id) }}" method="POST" onsubmit="return confirm('Hapus ulasan ini?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-bold text-rose-600 hover:bg-rose-50 transition">
+                                                Hapus
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">{{ $rev->comment }}</p>
+
+                            @if($rev->owner_reply)
+                                <div class="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 space-y-1">
+                                    <div class="flex items-center justify-between text-[11px]">
+                                        <span class="font-black text-emerald-900">Balasan Pengelola Venue</span>
+                                        @if($rev->replied_at)
+                                            <span class="text-emerald-700/80">{{ $rev->replied_at->diffForHumans() }}</span>
+                                        @endif
+                                    </div>
+                                    <p class="text-xs text-emerald-950 leading-relaxed">{{ $rev->owner_reply }}</p>
+                                </div>
+                            @endif
+
+                            @if($canManageReply)
+                                <div class="pt-1">
+                                    <button type="button" @click="openReply = !openReply"
+                                        class="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline">
+                                        {{ $rev->owner_reply ? 'Ubah Balasan Pengelola' : 'Balas Ulasan Ini' }}
+                                    </button>
+                                    <form x-show="openReply" x-cloak action="{{ route('reviews.reply', $rev->id) }}" method="POST" class="mt-2.5 space-y-2.5">
+                                        @csrf
+                                        @method('PATCH')
+                                        <textarea name="owner_reply" rows="2" required minlength="3" maxlength="1000"
+                                            placeholder="Tulis tanggapan resmi pengelola venue..."
+                                            class="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none">{{ $rev->owner_reply }}</textarea>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" @click="openReply = false" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">
+                                                Batal
+                                            </button>
+                                            <button type="submit" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+                                                Simpan Balasan
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                @endif
+            </div>
+        </div>
+    </section>
 
     <!-- Mobile Sticky Bottom Floating Bar (Appears when slots selected on mobile < lg) -->
     <div x-show="selectedSlots.length > 0" x-cloak

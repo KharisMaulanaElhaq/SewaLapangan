@@ -49,4 +49,14 @@ class Venue extends Model
     {
         return $this->hasManyThrough(Booking::class, Court::class, 'venue_id', 'court_id');
     }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(VenueReview::class, 'venue_id');
+    }
+
+    public function visibleReviews(): HasMany
+    {
+        return $this->hasMany(VenueReview::class, 'venue_id')->where('is_visible', true);
+    }
 }

@@ -18,6 +18,14 @@ class VenueResource extends JsonResource
                 ->min('price');
         }
 
+        $avgRating = $this->resource->getAttribute('avg_rating');
+        $reviewsCount = $this->resource->getAttribute('reviews_count');
+
+        if ($avgRating === null && $this->relationLoaded('visibleReviews')) {
+            $avgRating = $this->visibleReviews->avg('rating');
+            $reviewsCount = $this->visibleReviews->count();
+        }
+
         return [
             'id' => $this->id,
             'owner_id' => (int) $this->owner_id,
@@ -32,6 +40,8 @@ class VenueResource extends JsonResource
             'cancel_refund_percent' => (int) $this->cancel_refund_percent,
             'image_url' => $this->image_url,
             'starting_price' => $startingPrice !== null ? (float) $startingPrice : null,
+            'avg_rating' => $avgRating !== null ? round((float) $avgRating, 2) : null,
+            'reviews_count' => (int) ($reviewsCount ?? 0),
             'owner' => new UserResource($this->whenLoaded('owner')),
             'courts' => CourtResource::collection($this->whenLoaded('courts')),
             'created_at' => $this->created_at?->toIso8601String(),

@@ -135,7 +135,7 @@
                     $pendingSparringCount = $b->sparringPost ? $b->sparringPost->participants->where('status', 'PENDING')->count() : 0;
                 @endphp
                 <div class="overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-soft-sm hover:shadow-soft-md transition-all duration-300 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-6"
-                    x-data="{ showCancelModal: false, showSparringModal: false }">
+                    x-data="{ showCancelModal: false, showSparringModal: false, showReviewModal: false, reviewRating: 5 }">
                     <div class="space-y-2.5">
                         <div class="flex items-center gap-3">
                             <span class="font-mono font-black text-ink-900 text-sm tracking-wide">{{ $b->code }}</span>
@@ -249,6 +249,19 @@
                                     Batalkan Booking
                                 </button>
                             @else
+                                @if($b->isCompleted())
+                                    @if(! $b->review)
+                                        <button type="button" @click="showReviewModal = true"
+                                            class="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2.5 text-xs font-black text-ink-950 shadow-sm hover:bg-amber-300 transition min-h-[44px]">
+                                            <span>★ Beri Ulasan</span>
+                                        </button>
+                                    @else
+                                        <a href="{{ route('venues.show', $b->court->venue_id) }}#reviews"
+                                            class="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition min-h-[44px]">
+                                            <span>★ {{ $b->review->rating }}/5 · Sudah Diulas</span>
+                                        </a>
+                                    @endif
+                                @endif
                                 <a href="{{ route('booking.checkout', $b->id) }}"
                                     class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition min-h-[44px]">
                                     <span>Lihat Riwayat</span>
@@ -377,6 +390,62 @@
                             </form>
                         </div>
                     </div>
+
+                    <!-- Verified Venue Review Modal (Completed Bookings without Review) -->
+                    @if($b->isCompleted() && ! $b->review)
+                        <div x-show="showReviewModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-ink-950/70 backdrop-blur-sm p-4">
+                            <div @click.outside="showReviewModal = false" class="w-full max-w-md rounded-3xl bg-white p-6 sm:p-7 shadow-soft-xl space-y-4">
+                                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                                    <div>
+                                        <h3 class="text-base font-black text-ink-900">Beri Rating & Ulasan</h3>
+                                        <span class="text-xs text-slate-500">{{ $b->court->venue->name }} — {{ $b->court->name }} ({{ $b->code }})</span>
+                                    </div>
+                                    <button type="button" @click="showReviewModal = false" class="rounded-lg p-1.5 text-slate-400 hover:text-slate-600 transition" aria-label="Tutup modal">
+                                        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                                        </svg>
+                                    </button>
+                                </div>
+
+                                <form action="{{ route('reviews.store', $b->id) }}" method="POST" class="space-y-4">
+                                    @csrf
+                                    <input type="hidden" name="rating" :value="reviewRating">
+
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Pilih Rating Bintang</label>
+                                        <div class="flex items-center gap-2">
+                                            @for($star = 1; $star <= 5; $star++)
+                                                <button type="button" @click="reviewRating = {{ $star }}"
+                                                    class="rounded-xl border p-2.5 transition"
+                                                    :class="reviewRating >= {{ $star }} ? 'border-amber-300 bg-amber-50 text-amber-500' : 'border-slate-200 bg-white text-slate-300'">
+                                                    <svg class="h-6 w-6 fill-current" viewBox="0 0 20 20">
+                                                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                                                    </svg>
+                                                </button>
+                                            @endfor
+                                            <span class="ml-2 text-sm font-black font-mono text-ink-900" x-text="reviewRating + '/5'"></span>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Pengalaman Bermain Anda</label>
+                                        <textarea name="comment" rows="3" required minlength="3" maxlength="1000"
+                                            placeholder="Ceritakan kualitas rumput/lantai lapangan, pencahayaan, dan fasilitas venue..."
+                                            class="w-full rounded-2xl border border-slate-200 p-3 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"></textarea>
+                                    </div>
+
+                                    <div class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+                                        <button type="button" @click="showReviewModal = false" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 min-h-[44px]">
+                                            Batal
+                                        </button>
+                                        <button type="submit" class="rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 min-h-[44px] shadow-sm shadow-emerald-600/30">
+                                            Kirim Ulasan
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    @endif
                 </div>
             @endforeach
 
